@@ -1,0 +1,8 @@
+# Build
+/target
+
+# Editors, environments, etc.
+.claude/settings.local.json
+
+# Misc
+.DS_Store
