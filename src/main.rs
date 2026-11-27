@@ -1,2 +1,31 @@
-fn main() {
+mod cli;
+
+use anyhow::{Result, anyhow};
+use clap::{CommandFactory, Parser};
+
+use cli::{
+    command::{Cli, Command},
+    reader::Reader,
+    utils,
+};
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    if cli.command.is_none() && !cli.repl {
+        Cli::command().print_help().ok();
+        return Ok(());
+    }
+
+    utils::chdir(&cli)?;
+
+    for cmd in Reader::from(&cli) {
+        let result: Result<()> = match cmd {
+            Command::Init { .. } => Err(anyhow!("not implemented")), /* config::init(&name, &keys) */
+        };
+        match result {
+            Err(e) if cli.repl => eprintln!("error: {e}"),
+            result => result?,
+        }
+    }
+    Ok(())
 }

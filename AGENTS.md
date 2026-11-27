@@ -11,6 +11,8 @@ The tool can encrypt tests in all programming languages.
 2. Read `docs/design.md`.
    This file gives the configuration, the keys and the keyring.
 3. If you change the function of the tool, update these two files.
+4. Read `docs/patterns.md`.
+   This file gives the structure of the code and the conventions.
 
 ## Contributing
 
