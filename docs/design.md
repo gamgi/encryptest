@@ -1,0 +1,214 @@
+# Design
+
+`README.md` gives an overview of the tool and how to use it.
+
+## Configuration
+
+The configuration file is `encryptest.toml`.
+
+```toml
+[project]
+epoch = 3                      # The epoch of the project key. The default is 1.
+
+[files]                        # Optional. The keys are the same as in ruff.
+extend-include = ["*.pyw"]
+extend-exclude = ["third_party", "examples/**/test_*.py"]
+respect-gitignore = true
+
+[encrypt]                      # Optional. See "Encryption".
+style = "block"                # The comment style of the encrypted block. The default is "block".
+note = "see README.md"         # Text to add after the marker.
+license = "LicenseRef-Tests"   # The SPDX license expression of the encrypted tests.
+
+# To add maintainers, run `encr maintainer add`.
+[maintainers]                  # name = [personal public keys]
+alice = ["ssh-ed25519 AAAA... alice@laptop"]
+ci    = ["age1..."]
+```
+
+## Encryption
+
+`encr encrypt` replaces the body of each test with an encrypted block.
+
+The marker has the form `encrv<format version>e<epoch>`, for example `encrv0.1e3`.
+The epoch tells encryptest which project key to use for decryption.
+
+If you set `encrypt.license`, encryptest adds SPDX snippet tags around the encrypted block.
+Thus, the license applies only to the encrypted block.
+The other lines in the file keep the license of the file.
+
+### Styles
+
+`encrypt.style = "block"` puts the encrypted block in a block comment.
+In Python, the block comment is a string.
+This example uses `encrypt.license = "LicenseRef-Tests"`:
+
+```python
+def test_example_encrypted():
+    # SPDX-SnippetBegin
+    # SPDX-License-Identifier: LicenseRef-Tests
+    """encrv0.1e3 - see README.md
+    YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
+    """
+    # SPDX-SnippetEnd
+    pass
+```
+
+The body of an encrypted test ends with `pass` or the equivalent in the language.
+Thus, if you run an encrypted test without decryption, the test passes.
+
+## Decryption
+
+`encr decrypt <path>...` replaces each encrypted block with the plaintext test.
+Then you can change the test.
+Before you commit, run `encr encrypt`.
+
+### Restoration
+
+In trusted mode, `encr run` and `encr ci` decrypt the tests on disk.
+Before decryption, they save the exact bytes of each file:
+
+- In a git repository, the location is `.git/encryptest/backup/`.
+  Git does not commit the files in `.git`.
+- Outside a git repository, the location is `.encryptest/backup/`.
+
+When the command stops, it writes the saved files back.
+This occurs on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
+Thus, the ciphertext does not change, and git shows no changes.
+
+If encryptest stops without restoration (SIGKILL or power loss), the next `encr` command restores the files first.
+
+## Running tests
+
+`encr run` and `encr ci` decrypt the tests and run the test command.
+The command sets the key and the output:
+
+| Command    | Key                 | Output                |
+| ---------- | ------------------- | --------------------- |
+| `encr run` | Your personal key.  | All output.           |
+| `encr ci`  | `ENCRYPTEST_KEY`.   | Redacted or aggregated output. |
+
+The mode flag sets the sandbox:
+
+- `--hardened` runs the tests in a sandbox.
+  Use this mode for code that you do not trust.
+  The default network access is `--network none`.
+  To give network access to the tests, use `--network allow`.
+- `--trusted` runs the tests without a sandbox.
+
+The two commands accept the same options, and the options have the same function.
+`encr run` uses `--trusted` by default.
+`encr ci` has no default mode.
+You must give `--hardened` or `--trusted`.
+
+Hardened mode is available only on Linux.
+If the sandbox is not available, `--hardened` stops with an error.
+Encryptest does not run the tests without the sandbox.
+
+### Security settings
+
+The security settings are the mode, the network access and the sandbox backend.
+Encryptest reads the security settings only from options and environment variables.
+It does not read them from `encryptest.toml`, because a pull request can change that file.
+If `encryptest.toml` contains a security setting, `encr ci` stops with an error.
+
+### Guards
+
+Encryptest stops with an error in these conditions:
+
+- `encr run` stops if the environment variable `CI` is `true`.
+  In CI, use `encr ci`.
+- `encr ci --trusted` stops if the environment variable `GITHUB_EVENT_NAME` is `pull_request_target`.
+  In this event, the code of the pull request can read the secrets.
+
+## Keys
+
+There are two types of keys:
+
+- A project key is an [age](https://age-encryption.org) X25519 key.
+  Encryptest encrypts the tests to the project key.
+- A personal key is the key of one maintainer.
+  With a personal key, a maintainer can decrypt all tests.
+
+`[maintainers]` gives the personal public keys of each maintainer.
+
+`[project]` gives the epoch of the current project key.
+Each epoch has one project key: e1, e2, and so on.
+The public half of the project key is in plain text.
+The private half is in the repository only in encrypted form.
+The repository has one encrypted copy for each maintainer.
+
+When you rotate the project key, a new epoch starts.
+Encryptest does not automatically encrypt the tests again, because the old ciphertext is already public.
+
+### Keyring
+
+```
+.encryptest/
+  keys/                  # Committed. `encr init`, `encr keys` and `encr maintainer` write here.
+    e1/
+      public_key         # The public key of e1 (age1...), in plain text.
+      alice.age          # The private key of e1, encrypted to the keys of alice.
+      alice.recipients   # The keys that alice.age is encrypted to (`age -R` format).
+    e2/ ...
+  backup/                # Only outside a git repository. See "Restoration". This directory ignores itself in git.
+```
+
+Each `<name>.age` file is an armored age file.
+The plaintext of this file is an age identity file that contains the project key.
+Thus, this command recovers the private project key of e2:
+
+```sh
+age -d -i ~/.ssh/id_ed25519 .encryptest/keys/e2/alice.age
+```
+
+### Integrity
+
+The commands `sync`, `rotate` and `status` check the integrity of the keys.
+The keys are correct when these conditions are true:
+
+- `.encryptest/keys/` contains the directories e1 to eN and no other directories.
+- In each epoch, each `.age` file contains the private key for the `public_key` of that epoch.
+
+### Maintainers
+
+An existing maintainer does the steps in this section.
+
+To add a maintainer, do these steps:
+
+1. Add the new maintainer and their keys to `[maintainers]`.
+   Use one of these commands:
+   - `encr maintainer add <name> --github <handle>` adds the public SSH keys of the GitHub user.
+     It adds only the `ssh-ed25519` and `ssh-rsa` keys.
+   - `encr maintainer add <name> --key <public key>` adds the key that you give.
+     You can use `--key` more than one time.
+   - `encr maintainer add <name> --key-file <path>` adds the keys in the file.
+     The file has the `age -R` format: one key on each line.
+     If the path is `-`, the command reads the keys from stdin.
+
+   The options `--key` and `--key-file` accept `age1...`, `ssh-ed25519` and `ssh-rsa` keys.
+
+   You can also edit `[maintainers]` manually.
+2. Run `encr keys sync`.
+   This command encrypts the project key of each epoch to the new keys.
+   Then the new maintainer can decrypt all tests.
+
+To remove a maintainer, do these steps:
+
+1. Remove the maintainer from `[maintainers]`.
+   Use this command:
+   - `encr maintainer remove <name>`
+
+   You can also edit `[maintainers]` manually.
+2. Run `encr keys sync`.
+   This command deletes the files of the removed maintainer.
+   Then it rotates the project key.
+
+### Rotation
+
+A rotation creates the directory `e<epoch+1>`.
+It encrypts the new project key to the current maintainers.
+It also updates `project.epoch`.
+
+A rotation does not encrypt the tests again.
+Thus, a rotation protects only the tests that you encrypt after the rotation.
