@@ -1,6 +1,7 @@
 # Encryptest
 
 [![Build status](https://github.com/gamgi/encryptest/actions/workflows/ci.yml/badge.svg)](https://github.com/gamgi/encryptest/actions)
+[![AI: generated code](docs/img/ai-generated.png)](https://notbyhumans.fyi)
 
 A language-agnostic CLI tool for encrypting tests in open-source projects to obstruct code laundering.
 
