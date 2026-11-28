@@ -28,7 +28,7 @@ fn main() -> Result<()> {
 
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
-            Command::Init { .. } => Err(anyhow!("not implemented")),
+            Command::Init { name, keys } => cli::init::init(name.as_deref(), &keys),
             Command::Encrypt { .. } => Err(anyhow!("not implemented")),
             Command::Decrypt { .. } => Err(anyhow!("not implemented")),
             Command::Status { .. } => Err(anyhow!("not implemented")),

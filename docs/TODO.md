@@ -14,7 +14,7 @@ Remove the completed tasks when the increment is complete.
 - [x] Read and write `encryptest.toml`.
   Check: A unit test reads the example in `docs/design.md` and writes it again.
   A unit test shows that the tool stops with an error for the maintainer names `../x` and `Alice`.
-- [ ] Implement `encr init --key <public key>`.
+- [x] Implement `encr init --key <public key>`.
   Check: A `trycmd` case shows the new `encryptest.toml` and `.encryptest/keys/e1/`.
 - [x] Encrypt and decrypt the envelope with the project key.
   Check: A unit test encrypts and decrypts a body, and gets the same bytes.

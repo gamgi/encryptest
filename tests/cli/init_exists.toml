@@ -1,0 +1,7 @@
+bin.name = "encr"
+args = ["init", "--name", "alice", "--key", "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8"]
+fs.sandbox = true
+status.code = 1
+stderr = '''
+Error: encryptest.toml exists
+'''

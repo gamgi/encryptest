@@ -93,7 +93,7 @@ fn parse(text: &str) -> Result<Config> {
 }
 
 // The name is also a file name in the keyring.
-fn check_name(name: &str) -> Result<()> {
+pub fn check_name(name: &str) -> Result<()> {
     let allowed = |c: char| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-');
     if name.is_empty() || !name.chars().all(allowed) {
         bail!("maintainer name `{name}` is not valid: use only a-z, 0-9, _ and -");
