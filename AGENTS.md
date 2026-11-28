@@ -43,7 +43,8 @@ Obey these rules:
 ## Contributing
 
 Obey the rules in `CONTRIBUTING.md`.
-This file also gives the writing style.
+Write code comments and Markdown files in ASD-STE100 Simplified Technical English, but not `README.md`.
+Before you commit a change to these items, examine each new sentence for STE.
 
 ## Other rules
 
