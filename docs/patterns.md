@@ -95,21 +95,6 @@ Keep the number of cases small, and use unit tests to test the logic.
 
 ## Dependencies
 
-Recommended initial crates:
-
-- `age`
-- `ignore`
-- `serde`
-- `signal-hook`
-- `toml`
-- `toml_edit`
-- `tree-sitter`, with a grammar crate for each language
-- `indoc` (dev)
-- `insta` (dev)
-- `trycmd` (dev)
-
-Add crates as needed.
-
 Do not use git or a git crate to find the files.
 Read the directories of the file system instead.
 
