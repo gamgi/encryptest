@@ -17,7 +17,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 1.
+The current increment is increment 2.
 
 ## Increment 1: Encrypt and run one Rust project
 
