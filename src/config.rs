@@ -3,8 +3,6 @@ use std::{collections::BTreeMap, fs, path::Path};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
-pub const FILE_NAME: &str = "encryptest.toml";
-
 #[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Config {
     #[serde(default)]
@@ -133,7 +131,7 @@ mod tests {
         assert_eq!(config.project.epoch, 3);
         assert_eq!(config.maintainers["ci"], ["age1..."]);
 
-        let path = std::env::temp_dir().join("encryptest-config-test.toml");
+        let path = crate::paths::temp("config.toml");
         write(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);
     }

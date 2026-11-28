@@ -5,6 +5,7 @@ mod envelope;
 mod files;
 mod keys;
 mod lang;
+mod paths;
 mod run;
 mod status;
 

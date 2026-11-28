@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use crate::{
     config, envelope, files, keys,
     lang::{Test, rust},
+    paths,
 };
 
 /// Gives the source with each plain test body encrypted, and the number of changed tests.
@@ -41,7 +42,7 @@ pub fn decrypt_source(
 }
 
 pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
-    let config = config::load(Path::new(config::FILE_NAME))?;
+    let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let epoch = config.project.epoch;
     let recipient = keys::public_key(Path::new("."), epoch)?;
     let note = config.encrypt.as_ref().and_then(|e| e.note.as_deref());
@@ -126,7 +127,7 @@ mod tests {
     }
 
     fn alice_project(name: &str) -> (PathBuf, x25519::Recipient) {
-        let dir = std::env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
+        let dir = paths::temp(name);
         fs::remove_dir_all(&dir).ok();
         let maintainers = BTreeMap::from([("alice".to_string(), vec![public_key_of("alice")])]);
         let recipient = keys::create_epoch(&dir, 1, &maintainers).unwrap();

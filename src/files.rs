@@ -43,7 +43,7 @@ mod tests {
 
     #[test]
     fn skips_hidden_and_target_directories() {
-        let dir = std::env::temp_dir().join(format!("encryptest-{}-files", std::process::id()));
+        let dir = crate::paths::temp("files");
         fs::remove_dir_all(&dir).ok();
         for file in ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.rs"] {
             let path = dir.join(file);

@@ -12,8 +12,10 @@ use age::{
 };
 use anyhow::{Context, Result, anyhow};
 
+use crate::paths;
+
 fn epoch_dir(project_dir: &Path, epoch: u32) -> PathBuf {
-    project_dir.join(format!(".encryptest/keys/e{epoch}"))
+    project_dir.join(paths::KEYS_DIR).join(format!("e{epoch}"))
 }
 
 /// Gives the first key in an age identity file.
@@ -135,7 +137,7 @@ pub fn identity_path(given: Option<&Path>) -> Result<PathBuf> {
         Some(path) => Ok(path.to_path_buf()),
         None => {
             let home = env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?;
-            Ok(Path::new(&home).join(".config/encryptest/identity"))
+            Ok(Path::new(&home).join(paths::IDENTITY_FILE))
         }
     }
 }
@@ -155,7 +157,7 @@ mod tests {
     }
 
     fn temp_project(name: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
+        let dir = paths::temp(name);
         fs::remove_dir_all(&dir).ok();
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -181,7 +183,7 @@ mod tests {
             let identity = unlock(&project_dir, 1, &key_path(name)).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
         }
-        let recipients = fs::read_to_string(project_dir.join(".encryptest/keys/e1/bob.recipients"));
+        let recipients = fs::read_to_string(epoch_dir(&project_dir, 1).join("bob.recipients"));
         assert_eq!(recipients.unwrap(), public_key_of("bob") + "\n");
     }
 
@@ -205,7 +207,7 @@ mod tests {
         )]);
         let error = create_epoch(&project_dir, 1, &maintainers).unwrap_err();
         assert!(error.to_string().contains("not an age key"));
-        assert!(!project_dir.join(".encryptest").exists());
+        assert!(!project_dir.join(paths::KEYS_DIR).exists());
     }
 
     #[test]
@@ -227,10 +229,6 @@ mod tests {
     fn identity_path_uses_the_given_path() {
         let given = Path::new("my.key");
         assert_eq!(identity_path(Some(given)).unwrap(), given);
-        assert!(
-            identity_path(None)
-                .unwrap()
-                .ends_with(".config/encryptest/identity")
-        );
+        assert!(identity_path(None).unwrap().ends_with(paths::IDENTITY_FILE));
     }
 }

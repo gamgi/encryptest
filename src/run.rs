@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use signal_hook::consts::SIGINT;
 
-use crate::{crypt, files, keys};
+use crate::{crypt, files, keys, paths};
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
@@ -62,10 +62,9 @@ fn with_changed_files<T>(
 }
 
 fn create_backup_dir(project_dir: &Path) -> Result<PathBuf> {
-    let git_dir = project_dir.join(".git");
-    let dir = match git_dir.is_dir() {
-        true => git_dir.join("encryptest/backup"),
-        false => project_dir.join(".encryptest/backup"),
+    let dir = match project_dir.join(".git").is_dir() {
+        true => project_dir.join(paths::GIT_BACKUP_DIR),
+        false => project_dir.join(paths::BACKUP_DIR),
     };
     if dir.exists() {
         bail!(
@@ -107,7 +106,7 @@ mod tests {
     use super::*;
 
     fn temp_project(name: &str, files: &[&str]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
+        let dir = paths::temp(name);
         fs::remove_dir_all(&dir).ok();
         for file in files {
             let path = dir.join(file);
@@ -129,7 +128,7 @@ mod tests {
     fn restores_the_files_after_the_call() {
         let dir = temp_project("restore", &["a.rs", "src/b.rs", "c.txt"]);
         let during = with_changed_files(&dir, reveal, || {
-            let backup = dir.join(".encryptest/backup");
+            let backup = dir.join(paths::BACKUP_DIR);
             assert_eq!(
                 fs::read_to_string(backup.join("src/b.rs"))?,
                 "secret in src/b.rs"
@@ -147,7 +146,7 @@ mod tests {
             fs::read_to_string(dir.join("a.rs")).unwrap(),
             "secret in a.rs"
         );
-        assert!(!dir.join(".encryptest/backup").exists());
+        assert!(!dir.join(paths::BACKUP_DIR).exists());
     }
 
     #[test]
@@ -155,12 +154,12 @@ mod tests {
         let dir = temp_project("git", &["a.rs"]);
         fs::create_dir(dir.join(".git")).unwrap();
         with_changed_files(&dir, reveal, || {
-            assert!(dir.join(".git/encryptest/backup/a.rs").exists());
+            assert!(dir.join(paths::GIT_BACKUP_DIR).join("a.rs").exists());
+            assert!(!dir.join(paths::BACKUP_DIR).exists());
             Ok(())
         })
         .unwrap();
-        assert!(!dir.join(".git/encryptest/backup").exists());
-        assert!(!dir.join(".encryptest").exists());
+        assert!(!dir.join(paths::GIT_BACKUP_DIR).exists());
     }
 
     #[test]
@@ -173,18 +172,19 @@ mod tests {
             fs::read_to_string(dir.join("a.rs")).unwrap(),
             "secret in a.rs"
         );
-        assert!(!dir.join(".encryptest/backup").exists());
+        assert!(!dir.join(paths::BACKUP_DIR).exists());
     }
 
     #[test]
     fn existing_backup_gives_an_error() {
-        let dir = temp_project("exists", &["a.rs", ".encryptest/backup/a.rs"]);
+        let backup = format!("{}/a.rs", paths::BACKUP_DIR);
+        let dir = temp_project("exists", &["a.rs", &backup]);
         let result = with_changed_files(&dir, reveal, || -> Result<()> { panic!("called") });
         assert!(result.unwrap_err().to_string().contains("did not restore"));
         assert_eq!(
             fs::read_to_string(dir.join("a.rs")).unwrap(),
             "secret in a.rs"
         );
-        assert!(dir.join(".encryptest/backup/a.rs").exists());
+        assert!(dir.join(&backup).exists());
     }
 }

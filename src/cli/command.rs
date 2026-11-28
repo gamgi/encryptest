@@ -20,7 +20,7 @@ pub struct Cli {
 
 #[derive(Clone, Debug, Subcommand)]
 pub enum Command {
-    /// Create encryptest.toml and the project key
+    #[command(about = format!("Create {} and the project key", crate::paths::CONFIG_FILE))]
     Init {
         /// Your maintainer name [default: the GitHub handle]
         #[arg(long, required_unless_present = "github")]

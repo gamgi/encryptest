@@ -12,6 +12,7 @@ src/
   keys.rs         # The keyring: makes the project key of an epoch and unlocks it with a personal key.
   crypt.rs        # encr encrypt and encr decrypt. Replaces the test bodies in a source.
   files.rs        # Finds the source files in the given paths.
+  paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
   status.rs       # encr status.
   run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
   cli/

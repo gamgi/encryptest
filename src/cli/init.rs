@@ -3,16 +3,16 @@ use std::{collections::BTreeMap, path::Path};
 use anyhow::{Result, bail};
 
 use super::command::KeySource;
-use crate::{config, keys};
+use crate::{config, keys, paths};
 
 pub fn init(name: Option<&str>, keys: &KeySource) -> Result<()> {
     if keys.github.is_some() || keys.key_file.is_some() {
         bail!("--github and --key-file are not available yet: use --key");
     }
     let name = name.expect("clap requires --name without --github");
-    let path = Path::new(config::FILE_NAME);
+    let path = Path::new(paths::CONFIG_FILE);
     if path.exists() {
-        bail!("{} exists", config::FILE_NAME);
+        bail!("{} exists", paths::CONFIG_FILE);
     }
     config::check_name(name)?;
 
