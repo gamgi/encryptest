@@ -25,7 +25,7 @@ Remove the completed tasks when the increment is complete.
   Check: `encr status` shows a missing `.recipients` file.
   After `encr keys sync`, a new maintainer can decrypt the tests of all epochs.
   After you remove a maintainer, `encr keys sync` rotates the project key.
-- [ ] Add end-to-end tests for the exit criteria of increment 2 in `docs/PLAN.md`.
+- [x] Add end-to-end tests for the exit criteria of increment 2 in `docs/PLAN.md`.
   Check: `cargo test` runs the tests, and they pass.
 
 ## Open questions

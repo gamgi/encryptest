@@ -1,0 +1,8 @@
+bin.name = "encr"
+args = ["decrypt", "src"]
+fs.base = "decrypt.in"
+fs.sandbox = true
+stderr = '''
+using key file [..]/tests/fixtures/keys/alice.key
+decrypted 2 tests in src/lib.rs
+'''

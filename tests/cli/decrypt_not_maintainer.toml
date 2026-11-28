@@ -1,0 +1,12 @@
+bin.name = "encr"
+args = ["decrypt", "src"]
+fs.base = "decrypt.in"
+fs.sandbox = true
+status.code = 1
+stderr = '''
+using key file [..]/tests/fixtures/keys/bob.key
+Error: src/lib.rs
+
+Caused by:
+    key file [..]/tests/fixtures/keys/bob.key is not a key of a maintainer in e1
+'''

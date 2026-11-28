@@ -33,6 +33,7 @@ tests/
   cli.rs          # The trycmd harness for the encr binary.
   cli/            # One <name>.toml file for each case.
   run.rs          # End-to-end tests for encr run on a copy of each fixture project.
+  maintainers.rs  # End-to-end tests for maintainers with different key types and for key rotation.
 ```
 
 ## CLI
