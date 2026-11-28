@@ -7,23 +7,27 @@ This file gives the conventions for the code of encryptest.
 ```
 src/
   main.rs         # Parses Cli, makes a Reader, sends each command to its handler.
+  config.rs       # Reads and writes encryptest.toml. Checks the maintainer names.
+  envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
+  keys.rs         # The keyring: makes the project key of an epoch and unlocks it with a personal key.
+  crypt.rs        # encr encrypt and encr decrypt. Replaces the test bodies in a source.
+  files.rs        # Finds the source files in the given paths.
+  status.rs       # encr status.
+  run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
   cli/
     command.rs    # The clap definitions. No logic.
     reader.rs     # Reader
-    types.rs      # Common types with little or no logic.
+    init.rs       # encr init.
     utils.rs      # Shared helpers
-    ...
   lang/
-    mod.rs        # Language trait, body classification, indentation.
-    python.rs     # Tree-sitter grammar, helpers.
-    rust.rs       # Tree-sitter grammar, helpers.
-    ...
-  ...
+    mod.rs        # The Test type, the envelope in a comment, indentation.
+    rust.rs       # Tree-sitter grammar, finds the tests, writes and reads the encrypted body.
 tests/
-  fixtures/{python,rust}/  # Source files for snapshot tests.
-  fixtures/keys/           # Test keys only. See "Test keys".
-  cli.rs                   # The trycmd harness for the encr binary.
-  cli/                     # One <name>.toml file for each case.
+  fixtures/rust/  # A Rust crate for snapshot tests and end-to-end tests.
+  fixtures/keys/  # Test keys only. See "Test keys".
+  cli.rs          # The trycmd harness for the encr binary.
+  cli/            # One <name>.toml file for each case.
+  run.rs          # End-to-end tests for encr run on a copy of the fixture crate.
 ```
 
 ## CLI
