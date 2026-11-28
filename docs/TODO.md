@@ -9,7 +9,7 @@ Remove the completed tasks when the increment is complete.
 
 - [ ] Add `.github/workflows/ci.yml` with the checks in `CONTRIBUTING.md` on Linux.
   Check: The workflow passes on `main`, and the badge in `README.md` shows the status.
-- [ ] Add a fixture Rust project in `tests/fixtures/rust/`.
+- [x] Add a fixture Rust project in `tests/fixtures/rust/`.
   Check: `cargo test` passes in the fixture project.
 - [x] Read and write `encryptest.toml`.
   Check: A unit test reads the example in `docs/design.md` and writes it again.

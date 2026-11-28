@@ -6,3 +6,7 @@
 
 # Misc
 .DS_Store
+
+# Fixtures
+/tests/fixtures/rust/target
+/tests/fixtures/rust/Cargo.lock
