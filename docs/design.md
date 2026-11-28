@@ -7,7 +7,7 @@
 The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
-- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status` and `encr run` are available.
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run` and `encr maintainer` are available.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds only Rust files (`*.rs`) and Python files (`*.py`).
   It does not examine hidden directories and `target` directories.

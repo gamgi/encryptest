@@ -1,0 +1,6 @@
+bin.name = "encr"
+args = ["maintainer", "add", "carol", "--key-file", "carol.key.pub"]
+fs.sandbox = true
+stderr = '''
+run encr keys sync to update the keyring
+'''

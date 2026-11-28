@@ -67,6 +67,32 @@ pub enum Command {
         #[arg(last = true, required = true, value_name = "cmd")]
         cmd: Vec<String>,
     },
+
+    /// Add or remove maintainers
+    Maintainer {
+        #[command(subcommand)]
+        command: MaintainerCommand,
+    },
+}
+
+#[derive(Clone, Debug, Subcommand)]
+pub enum MaintainerCommand {
+    /// Add a maintainer or add keys to a maintainer
+    Add {
+        /// The maintainer name
+        #[arg(value_name = "name")]
+        name: String,
+
+        #[command(flatten)]
+        keys: KeySource,
+    },
+
+    /// Remove a maintainer
+    Remove {
+        /// The maintainer name
+        #[arg(value_name = "name")]
+        name: String,
+    },
 }
 
 /// The private personal key

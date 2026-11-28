@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
+use toml_edit::{Array, DocumentMut, Table};
 
 #[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Config {
@@ -90,6 +91,54 @@ fn parse(text: &str) -> Result<Config> {
     Ok(config)
 }
 
+/// Adds the keys that `name` does not have yet, and adds `name` if it is not a maintainer.
+pub fn add_keys(path: &Path, name: &str, keys: &[String]) -> Result<()> {
+    check_name(name)?;
+    for key in keys {
+        crate::keys::parse_recipient(key)?;
+    }
+    let existing = load(path)?.maintainers.remove(name).unwrap_or_default();
+    let new_keys: Vec<&String> = keys.iter().filter(|k| !existing.contains(k)).collect();
+    if new_keys.is_empty() {
+        bail!("maintainer {name} already has these keys");
+    }
+    edit(path, |maintainers| {
+        match maintainers
+            .get_mut(name)
+            .and_then(|item| item.as_array_mut())
+        {
+            Some(array) => array.extend(new_keys),
+            None => {
+                maintainers.insert(name, toml_edit::value(Array::from_iter(new_keys)));
+            }
+        }
+    })
+}
+
+pub fn remove_maintainer(path: &Path, name: &str) -> Result<()> {
+    let maintainers = load(path)?.maintainers;
+    if !maintainers.contains_key(name) {
+        bail!("{name} is not a maintainer");
+    }
+    if maintainers.len() == 1 {
+        bail!("cannot remove the last maintainer");
+    }
+    edit(path, |maintainers| {
+        maintainers.remove(name);
+    })
+}
+
+/// Changes `[maintainers]` and keeps the comments and the format of the file.
+fn edit(path: &Path, change: impl FnOnce(&mut Table)) -> Result<()> {
+    let mut doc: DocumentMut = fs::read_to_string(path)?.parse()?;
+    let maintainers = doc["maintainers"]
+        .or_insert(toml_edit::table())
+        .as_table_mut()
+        .context("[maintainers] is not a table")?;
+    change(maintainers);
+    fs::write(path, doc.to_string()).with_context(|| format!("cannot write {}", path.display()))
+}
+
 // The name is also a file name in the keyring.
 pub fn check_name(name: &str) -> Result<()> {
     let allowed = |c: char| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-');
@@ -134,6 +183,75 @@ mod tests {
         let path = crate::paths::temp("config.toml");
         write(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);
+    }
+
+    const AGE_KEY: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
+    const SSH_KEY: &str = include_str!("../tests/fixtures/keys/carol.key.pub");
+
+    fn example_file(name: &str) -> std::path::PathBuf {
+        let path = crate::paths::temp(name);
+        fs::write(&path, EXAMPLE).unwrap();
+        path
+    }
+
+    #[test]
+    fn add_keeps_the_comments() {
+        let path = example_file("add.toml");
+        add_keys(&path, "carol", &[SSH_KEY.trim().to_string()]).unwrap();
+        let expected = format!("{EXAMPLE}carol = [\"{}\"]\n", SSH_KEY.trim());
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    }
+
+    #[test]
+    fn add_appends_only_the_new_keys() {
+        let path = example_file("append.toml");
+        let ssh_key = SSH_KEY.trim().to_string();
+        add_keys(&path, "ci", &[AGE_KEY.to_string()]).unwrap();
+        add_keys(&path, "ci", &[AGE_KEY.to_string(), ssh_key.clone()]).unwrap();
+        let expected = EXAMPLE.replace(
+            r#"ci    = ["age1..."]"#,
+            &format!(r#"ci    = ["age1...", "{AGE_KEY}", "{ssh_key}"]"#),
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    }
+
+    #[test]
+    fn remove_keeps_the_comments() {
+        let path = example_file("remove.toml");
+        remove_maintainer(&path, "alice").unwrap();
+        let expected = EXAMPLE.replace("alice = [\"ssh-ed25519 AAAA... alice@laptop\"]\n", "");
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+    }
+
+    #[test]
+    fn edit_errors_do_not_change_the_file() {
+        let path = example_file("errors.toml");
+        add_keys(&path, "ci", &[AGE_KEY.to_string()]).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        let errors = [
+            remove_maintainer(&path, "bob").unwrap_err(),
+            add_keys(&path, "ci", &[AGE_KEY.to_string()]).unwrap_err(),
+            add_keys(&path, "bob", &["age1bad".to_string()]).unwrap_err(),
+            add_keys(&path, "Bob", &[AGE_KEY.to_string()]).unwrap_err(),
+        ];
+        let messages = errors.map(|e| e.to_string());
+        assert_eq!(messages[0], "bob is not a maintainer");
+        assert_eq!(messages[1], "maintainer ci already has these keys");
+        assert!(messages[2].ends_with(": age1bad"), "{}", messages[2]);
+        assert!(
+            messages[3].contains("`Bob` is not valid"),
+            "{}",
+            messages[3]
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn last_maintainer_cannot_be_removed() {
+        let path = crate::paths::temp("last.toml");
+        fs::write(&path, "[maintainers]\nalice = []\n").unwrap();
+        let error = remove_maintainer(&path, "alice").unwrap_err();
+        assert_eq!(error.to_string(), "cannot remove the last maintainer");
     }
 
     #[test]

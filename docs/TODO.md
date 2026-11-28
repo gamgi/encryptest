@@ -18,7 +18,7 @@ Remove the completed tasks when the increment is complete.
   The Python fixture project passes `encr run -- uv run --with pytest pytest`.
 - [ ] Use `extend-include`, `extend-exclude` and `respect-gitignore` from `[files]`.
   Check: A unit test for each setting.
-- [ ] Implement `encr maintainer add` and `encr maintainer remove`.
+- [x] Implement `encr maintainer add` and `encr maintainer remove`.
   Check: A `trycmd` case shows the changed `encryptest.toml`.
   The comments in `encryptest.toml` do not change.
 - [ ] Check the integrity of the keyring, and implement `encr keys sync`.

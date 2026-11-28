@@ -41,6 +41,7 @@ fn main() -> Result<()> {
                     code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
                     code => std::process::exit(code),
                 }),
+            Command::Maintainer { command } => cli::maintainer::maintainer(&command),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),

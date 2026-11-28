@@ -19,6 +19,7 @@ src/
     command.rs    # The clap definitions. No logic.
     reader.rs     # Reader
     init.rs       # encr init.
+    maintainer.rs # encr maintainer add and encr maintainer remove.
     utils.rs      # Shared helpers
   lang/
     mod.rs        # The Test type, the language of a file, the envelope in a comment, indentation.

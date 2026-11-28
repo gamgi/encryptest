@@ -1,0 +1,6 @@
+[project]
+epoch = 1
+
+# To add maintainers, run `encr maintainer add`.
+[maintainers]
+alice = ["age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8"]

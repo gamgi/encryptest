@@ -1,0 +1,6 @@
+bin.name = "encr"
+args = ["maintainer", "remove", "bob"]
+fs.sandbox = true
+stderr = '''
+run encr keys sync to update the keyring
+'''
