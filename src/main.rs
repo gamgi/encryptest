@@ -9,6 +9,7 @@ mod files;
 mod keys;
 #[allow(dead_code)]
 mod lang;
+mod run;
 mod status;
 
 use anyhow::{Result, anyhow};
@@ -37,7 +38,12 @@ fn main() -> Result<()> {
                 crypt::decrypt(&paths, identity.path.as_deref())
             }
             Command::Status { check } => status::status(check),
-            Command::Run { .. } => Err(anyhow!("not implemented")),
+            Command::Run { identity, cmd, .. } => run::run(&cmd, identity.path.as_deref())
+                .and_then(|code| match code {
+                    0 => Ok(()),
+                    code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
+                    code => std::process::exit(code),
+                }),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),

@@ -24,7 +24,7 @@ Remove the completed tasks when the increment is complete.
   Check: `encr decrypt` after `encr encrypt` gives the same bytes as the original file.
 - [x] Implement `encr status` and `encr status --check`.
   Check: `--check` stops with an error if a test is not encrypted.
-- [ ] Implement `encr run --trusted -- <cmd>` with backup and restoration.
+- [x] Implement `encr run --trusted -- <cmd>` with backup and restoration.
   Check: After `encr run -- cargo test`, `git status` shows no changes.
 
 ## Open questions
