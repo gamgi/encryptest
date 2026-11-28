@@ -63,24 +63,42 @@ Exit criteria:
 - After `encr maintainer remove`, the removed maintainer cannot decrypt tests that are encrypted after the rotation.
 - Fixture projects for Python and Rust pass the end-to-end tests.
 
-## Increment 3: Trusted CI
+## Increment 3: Trusted mode
+
+Goal: In trusted mode, the plaintext of the tests stays on the disk only while the tests run, and it is not in the output.
+
+Scope:
+
+- Restoration after SIGTERM and SIGHUP.
+- Restoration after SIGKILL on the next `encr` command.
+  This replaces the error when the backup directory exists.
+- `encr ci --trusted` with `ENCRYPTEST_KEY`.
+- The summary of `encr ci` for `cargo test` and `pytest`, with the modes `aggregated` and `result`.
+  See "Output" in `docs/design.md`.
+
+Exit criteria:
+
+- A test kills `encr run` with SIGKILL, and the next `encr` command restores the files.
+- A test stops `encr run` with SIGTERM and with SIGHUP, and after each signal `git status` shows no changes.
+- On the Rust and Python fixture projects, the output of `encr ci --trusted` does not contain the plaintext of a test body.
+- `encr ci --trusted` shows the correct test counts of `cargo test` and `pytest` on the fixture projects.
+- A test command that writes two summaries, or a count that is too large, gives `unknown result`.
+
+## Increment 4: Trusted CI
 
 Goal: A project can run encrypted tests in GitHub Actions with public logs.
 
 Scope:
 
 - `encr keygen`.
-- `encr ci --trusted` with `ENCRYPTEST_KEY` and redacted or aggregated output.
-- Restoration after SIGTERM and SIGHUP, and restoration after SIGKILL on the next `encr` command.
 - The guards for `CI` and `GITHUB_EVENT_NAME`.
 - An error if `encryptest.toml` contains a security setting.
 
 Exit criteria:
 
 - A sample repository runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
-- A test kills `encr run` with SIGKILL, and the next `encr` command restores the files.
 
-## Release 0.1: First public release
+## Increment 5: First public release
 
 Goal: Other people can install and use the tool.
 
@@ -101,9 +119,8 @@ Scope:
 Exit criteria:
 
 - A person who did not write the tool can follow `README.md` and encrypt the tests of a new project.
-- The format version `0.1` is documented, and a later version of the tool can read it.
 
-## Increment 4: Maintainer convenience (release 0.2)
+## Increment 6: Maintainer convenience
 
 Goal: Maintainers can use encryptest every day without extra work.
 
@@ -113,7 +130,6 @@ Scope:
 - Whole-file encryption for snapshots, golden files and fixtures.
 - Git diff and merge drivers for encrypted tests.
   Git calls `encr`, and encryptest does not use git to find files.
-- TTY support, and aggregated output for `cargo test` and `pytest`.
 - Rust tests with other test attributes, for example `#[tokio::test]` and `#[rstest]`.
 
 Exit criteria:
@@ -121,11 +137,9 @@ Exit criteria:
 - A test with `encr-exclude` stays in plain text after `encr encrypt`.
 - `encr decrypt` after `encr encrypt` gives the same bytes for a snapshot file.
 - `git diff` shows the plaintext changes of an encrypted test to a maintainer.
-- `encr run -- cargo test` and `encr run -- pytest` show colors and progress in a terminal.
-- `encr ci --trusted` shows the test counts of `cargo test` and `pytest`.
 - `encr encrypt` encrypts a `#[tokio::test]` test and an `#[rstest]` test, and both pass after `encr decrypt`.
 
-## Increment 5: Hardened mode
+## Increment 7: Hardened mode
 
 Goal: A project can run untrusted pull requests with `encr ci --hardened`.
 
