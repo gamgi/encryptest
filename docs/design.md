@@ -275,7 +275,7 @@ It uses only `ENCRYPTEST_KEY`.
 
 ### Integrity
 
-The commands `encr keys sync` and `encr status` check the integrity of the keys.
+The commands `encr keys sync`, `encr keys rotate` and `encr status` check the integrity of the keys.
 The keys are correct when these conditions are true:
 
 - `.encryptest/keys/` contains the directories e1 to eN and no other directories.
@@ -283,7 +283,7 @@ The keys are correct when these conditions are true:
 - Each `.recipients` file contains the keys of that maintainer in `[maintainers]`.
 - In each epoch, each `.age` file contains the private key for the `public_key` of that epoch.
 
-`encr status` checks only the conditions that do not need a private key.
+`encr status` and `encr keys rotate` check only the conditions that do not need a private key.
 `encr keys sync` checks all the conditions.
 It can check only the `.age` files that your personal key can decrypt.
 
