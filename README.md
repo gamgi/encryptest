@@ -23,8 +23,8 @@ cargo install encryptest  # installs the `encr` command
 The project maintainer initializes the repository, and encrypts the unpublished tests:
 ```shell
 # Initialize config (encryptest.toml) and maintainer key (.encryptest/keys/)
-# using your public age key
-encr init --name <your name> --key age1...
+# using --github public keys, a public --key, or a --key-file of public keys
+encr init --github <github handle>
 
 # Encrypt tests and commit
 encr encrypt tests/
@@ -43,6 +43,7 @@ fn example_encrypted_test() {
 
 The project maintainer can run the tests (language-agnostic):
 ```shell
+encr run -- pytest
 encr run -- cargo test
 ```
 
@@ -55,7 +56,7 @@ encr encrypt tests/
 encr status
 ```
 
-Only `encr decrypt` and `encr run` read your private key.
+Only `encr decrypt`, `encr run` and `encr keys sync` read your private key.
 Other commands never read your private keys.
 
 
@@ -163,6 +164,7 @@ Additional features:
 - [ ] Fake tests
 - [ ] Post-quantum project keys (ML-KEM hybrid)
 - [ ] Git worktree support
+- [ ] Color output (for example `encr status`)
 
 </details>
 
@@ -176,4 +178,3 @@ Licensed under either of
 at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
-
