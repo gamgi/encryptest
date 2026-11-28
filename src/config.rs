@@ -57,7 +57,7 @@ impl Default for Encrypt {
         Self {
             parts: vec![Part::Body],
             style: "block".into(),
-            note: None,
+            note: Some("encrypted test".into()),
             license: None,
         }
     }
@@ -116,7 +116,7 @@ mod tests {
         [encrypt]                      # Optional. See "Encryption".
         parts = ["body"]               # The parts of each test to encrypt: "body" and "name". The default is ["body"].
         style = "block"                # The comment style of the encrypted block. The default is "block".
-        note = "see README.md"         # Text to add after the marker.
+        note = "see README.md"         # Text to add after the marker. The default is "encrypted test".
         license = "LicenseRef-Tests"   # The SPDX license expression of the encrypted tests.
 
         # To add maintainers, run `encr maintainer add`.
@@ -141,6 +141,14 @@ mod tests {
         let config = parse("").unwrap();
         assert_eq!(config.project.epoch, 1);
         assert_eq!(config.encrypt, None);
+    }
+
+    #[test]
+    fn note_has_a_default() {
+        let config = parse("[encrypt]\nstyle = \"block\"").unwrap();
+        assert_eq!(config.encrypt.unwrap().note.unwrap(), "encrypted test");
+        let config = parse("[encrypt]\nnote = \"see README.md\"").unwrap();
+        assert_eq!(config.encrypt.unwrap().note.unwrap(), "see README.md");
     }
 
     #[test]

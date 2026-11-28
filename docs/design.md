@@ -38,7 +38,7 @@ respect-gitignore = true
 [encrypt]                      # Optional. See "Encryption".
 parts = ["body"]               # The parts of each test to encrypt: "body" and "name". The default is ["body"].
 style = "block"                # The comment style of the encrypted block. The default is "block".
-note = "see README.md"         # Text to add after the marker.
+note = "see README.md"         # Text to add after the marker. The default is "encrypted test".
 license = "LicenseRef-Tests"   # The SPDX license expression of the encrypted tests.
 
 # To add maintainers, run `encr maintainer add`.
@@ -92,7 +92,7 @@ If the attribute has an `expected` text, the panic message contains this text:
 #[test]
 #[should_panic(expected = "overflow")]
 fn overflows() {
-    /* encrv0.1e1
+    /* encrv0.1e1 - encrypted test
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     */
     panic!("test encrypted: {}", "overflow");

@@ -45,9 +45,9 @@ pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let epoch = config.project.epoch;
     let recipient = keys::public_key(Path::new("."), epoch)?;
-    let note = config.encrypt.as_ref().and_then(|e| e.note.as_deref());
+    let note = config.encrypt.unwrap_or_default().note;
     rewrite(paths, "encrypted", |source| {
-        encrypt_source(source, &recipient, epoch, note)
+        encrypt_source(source, &recipient, epoch, note.as_deref())
     })
 }
 

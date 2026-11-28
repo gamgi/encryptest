@@ -68,7 +68,9 @@ fn run_cargo_test_restores_the_files() {
 
 #[test]
 fn encrypted_tests_pass_without_decryption() {
-    let (dir, _) = encrypted_fixture("plain-run");
+    let (dir, encrypted) = encrypted_fixture("plain-run");
+    let lib = String::from_utf8_lossy(&encrypted[1]);
+    assert!(lib.contains("/* encrv0.1e1 - encrypted test\n"), "{lib}");
     let (success, log) = run_captured(
         Command::new("cargo")
             .args(["test", "--quiet"])
