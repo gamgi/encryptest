@@ -8,7 +8,8 @@ use age::x25519;
 use anyhow::{Context, Result};
 
 use crate::{
-    config, envelope, files, keys,
+    config::{self, Files},
+    envelope, files, keys,
     lang::{Language, Test},
     paths,
 };
@@ -49,14 +50,17 @@ pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
     let epoch = config.project.epoch;
     let recipient = keys::public_key(Path::new("."), epoch)?;
     let note = config.encrypt.unwrap_or_default().note;
-    rewrite(paths, "encrypted", |language, source| {
+    let settings = config.files.unwrap_or_default();
+    rewrite(paths, &settings, "encrypted", |language, source| {
         encrypt_source(language, source, &recipient, epoch, note.as_deref())
     })
 }
 
 pub fn decrypt(paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
+    let config = config::load(Path::new(paths::CONFIG_FILE))?;
+    let settings = config.files.unwrap_or_default();
     let mut project_keys = project_keys(keys::identity_path(identity_path)?);
-    rewrite(paths, "decrypted", |language, source| {
+    rewrite(paths, &settings, "decrypted", |language, source| {
         decrypt_source(language, source, &mut project_keys)
     })
 }
@@ -77,10 +81,11 @@ pub fn project_keys(identity_path: PathBuf) -> impl FnMut(u32) -> Result<x25519:
 
 fn rewrite(
     paths: &[PathBuf],
+    settings: &Files,
     verb: &str,
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
-    for path in files::find(paths)? {
+    for path in files::find(Path::new("."), paths, settings)? {
         let language = Language::of(&path)?;
         let source =
             fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;

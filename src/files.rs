@@ -1,62 +1,168 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use ignore::{
+    DirEntry, WalkBuilder,
+    gitignore::{Gitignore, GitignoreBuilder},
 };
 
-use anyhow::{Context, Result};
+use crate::config::Files;
 
-/// Gives the files, and the `*.rs` and `*.py` files in each directory, recursively.
-pub fn find(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+/// Gives the files, and the source files in each directory, recursively.
+pub fn find(project_dir: &Path, paths: &[PathBuf], settings: &Files) -> Result<Vec<PathBuf>> {
+    let included = matcher(project_dir, &settings.extend_include)?;
+    let excluded = matcher(project_dir, &settings.extend_exclude)?;
     let mut files = Vec::new();
     for path in paths {
-        collect(path, &mut files)?;
+        if !path.is_dir() {
+            files.push(path.clone());
+            continue;
+        }
+        let mut ignored = vec![excluded.clone()];
+        if settings.respect_gitignore {
+            ignored.extend(parent_gitignores(project_dir, path)?);
+        }
+        let walk = WalkBuilder::new(path)
+            .standard_filters(false)
+            .git_ignore(settings.respect_gitignore)
+            .require_git(false)
+            .sort_by_file_name(Ord::cmp)
+            .filter_entry(move |entry| !is_skipped(entry, &ignored))
+            .build();
+        for entry in walk {
+            let path = entry?.into_path();
+            let is_source = path
+                .extension()
+                .is_some_and(|ext| ext == "rs" || ext == "py");
+            if path.is_file() && (is_source || included.matched(&path, false).is_ignore()) {
+                files.push(path);
+            }
+        }
     }
     Ok(files)
 }
 
-fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
-    if !path.is_dir() {
-        files.push(path.to_path_buf());
-        return Ok(());
+fn matcher(project_dir: &Path, patterns: &[String]) -> Result<Gitignore> {
+    let mut builder = GitignoreBuilder::new(project_dir);
+    for pattern in patterns {
+        builder.add_line(None, pattern)?;
     }
-    let mut entries: Vec<PathBuf> = fs::read_dir(path)
-        .with_context(|| format!("cannot read {}", path.display()))?
-        .map(|entry| Ok(entry?.path()))
-        .collect::<Result<_>>()?;
-    entries.sort();
-    for entry in entries {
-        let name = entry.file_name().unwrap_or_default().to_string_lossy();
-        if entry.is_dir() {
-            if !name.starts_with('.') && name != "target" {
-                collect(&entry, files)?;
-            }
-        } else if entry
-            .extension()
-            .is_some_and(|ext| ext == "rs" || ext == "py")
-        {
-            files.push(entry);
-        }
-    }
-    Ok(())
+    Ok(builder.build()?)
+}
+
+fn is_skipped(entry: &DirEntry, ignored: &[Gitignore]) -> bool {
+    let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
+    let name = entry.file_name().to_string_lossy();
+    is_dir && (name.starts_with('.') || name == "target")
+        || ignored
+            .iter()
+            .any(|gitignore| gitignore.matched(entry.path(), is_dir).is_ignore())
+}
+
+/// Reads the `.gitignore` files of the project in the directories above `dir`.
+// The walk reads the `.gitignore` files only in `dir` and below it.
+fn parent_gitignores(project_dir: &Path, dir: &Path) -> Result<Vec<Gitignore>> {
+    let path = project_dir.join(dir);
+    let Ok(relative) = path.strip_prefix(project_dir) else {
+        return Ok(Vec::new());
+    };
+    relative
+        .ancestors()
+        .skip(1)
+        .map(|parent| project_dir.join(parent).join(".gitignore"))
+        .filter(|file| file.is_file())
+        .map(|file| match Gitignore::new(file) {
+            (_, Some(error)) => Err(error.into()),
+            (gitignore, None) => Ok(gitignore),
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
-    #[test]
-    fn skips_hidden_and_target_directories() {
-        let dir = crate::paths::temp("files");
+    fn temp_project(name: &str, files: &[&str]) -> PathBuf {
+        let dir = crate::paths::temp(name);
         fs::remove_dir_all(&dir).ok();
-        for file in ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.py"] {
+        for file in files {
             let path = dir.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "").unwrap();
         }
+        dir
+    }
+
+    fn find_in(dir: &Path, settings: &Files) -> Vec<PathBuf> {
+        let files = find(dir, &[dir.to_path_buf()], settings).unwrap();
+        files
+            .into_iter()
+            .map(|file| file.strip_prefix(dir).unwrap().to_path_buf())
+            .collect()
+    }
+
+    #[test]
+    fn skips_hidden_and_target_directories() {
+        let files = ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.py"];
+        let dir = temp_project("files", &files);
         let given = [dir.clone(), dir.join("a/c.txt")];
         assert_eq!(
-            find(&given).unwrap(),
+            find(&dir, &given, &Files::default()).unwrap(),
             [dir.join("a/b.rs"), dir.join("f.py"), dir.join("a/c.txt")]
         );
+    }
+
+    #[test]
+    fn extend_include_finds_more_files() {
+        let dir = temp_project("include", &["a.pyw", "b.txt", "c/d.txt", "d.txt"]);
+        let settings = Files {
+            extend_include: vec!["*.pyw".into(), "c/*.txt".into()],
+            ..Files::default()
+        };
+        assert_eq!(
+            find_in(&dir, &settings),
+            [Path::new("a.pyw"), Path::new("c/d.txt")]
+        );
+    }
+
+    #[test]
+    fn extend_exclude_skips_names_and_paths() {
+        let files = [
+            "a/third_party/b.py",
+            "examples/c/test_d.py",
+            "examples/e.py",
+        ];
+        let dir = temp_project("exclude", &files);
+        let settings = Files {
+            extend_exclude: vec!["third_party".into(), "examples/**/test_*.py".into()],
+            ..Files::default()
+        };
+        assert_eq!(find_in(&dir, &settings), [Path::new("examples/e.py")]);
+        let excluded = dir.join("a/third_party/b.py");
+        assert_eq!(
+            find(&dir, std::slice::from_ref(&excluded), &settings).unwrap(),
+            [excluded]
+        );
+    }
+
+    #[test]
+    fn respects_gitignore_files_in_the_project() {
+        let files = ["a.py", "b.py", "sub/c.py", "sub/d/e.py", "sub/d/f.py"];
+        let dir = temp_project("gitignore", &files);
+        fs::write(dir.join(".gitignore"), "b.py\n").unwrap();
+        fs::write(dir.join("sub/.gitignore"), "/c.py\nd/e.py\n").unwrap();
+        assert_eq!(
+            find_in(&dir, &Files::default()),
+            [Path::new("a.py"), Path::new("sub/d/f.py")]
+        );
+        let sub = find(&dir, &[dir.join("sub/d")], &Files::default()).unwrap();
+        assert_eq!(sub, [dir.join("sub/d/f.py")]);
+        let settings = Files {
+            respect_gitignore: false,
+            ..Files::default()
+        };
+        assert_eq!(find_in(&dir, &settings).len(), files.len());
     }
 }

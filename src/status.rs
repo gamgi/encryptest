@@ -5,7 +5,12 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use crate::{config, files, keys, lang::Language, paths};
+use crate::{
+    config::{self, Files},
+    files, keys,
+    lang::Language,
+    paths,
+};
 
 /// Gives one line for each plain test and a summary, and the number of plain tests.
 pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
@@ -31,7 +36,9 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
 
 pub fn status(check: bool) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
-    let files = files::find(&[PathBuf::from(".")])?
+    let default = Files::default();
+    let settings = config.files.as_ref().unwrap_or(&default);
+    let files = files::find(Path::new("."), &[PathBuf::from(".")], settings)?
         .into_iter()
         .map(|path| {
             let source = fs::read_to_string(&path)

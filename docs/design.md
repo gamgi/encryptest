@@ -9,12 +9,14 @@ At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr maintainer` and `encr keys sync` are available.
 - Encryptest operates only on Unix, for example Linux and macOS.
-- Encryptest finds only Rust files (`*.rs`) and Python files (`*.py`).
-  It does not examine hidden directories and `target` directories.
+- Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
+  A file in `files.extend-include` must be a Rust file or a Python file (`*.py`, `*.pyw` or `*.pyi`).
+  Encryptest does not examine hidden directories and `target` directories.
+- Encryptest reads only the `.gitignore` files in the project directory and its subdirectories.
 - In Rust files, encryptest finds only the functions with the `#[test]` attribute.
 - In Python files, encryptest finds only the test functions that pytest finds by default.
   These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
-- From `encryptest.toml`, encryptest uses only `project.epoch`, `encrypt.note` and `[maintainers]`.
+- From `encryptest.toml`, encryptest uses only `project.epoch`, `[files]`, `encrypt.note` and `[maintainers]`.
   It ignores the other settings.
 - The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").

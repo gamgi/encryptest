@@ -123,7 +123,7 @@ General:
 - [ ] Support for Javascript and Typescript
 - [ ] Support for most common languages
 - [ ] Configurable encryption level (test body, name)
-- [ ] Configurable file inclusion and exclusion
+- [x] Configurable file inclusion and exclusion
 - [ ] Excluding single tests with a comment
 - [ ] Automatically decrypting when running tests
 - [ ] Recovery tools for interrupted operation

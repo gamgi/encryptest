@@ -12,7 +12,12 @@ use std::{
 use anyhow::{Context, Result, bail};
 use signal_hook::consts::SIGINT;
 
-use crate::{crypt, files, keys, lang::Language, paths};
+use crate::{
+    config::{self, Files},
+    crypt, files, keys,
+    lang::Language,
+    paths,
+};
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
@@ -20,8 +25,10 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
     // On Ctrl-C, the terminal also sends SIGINT to the command. Encr continues, so that it restores the files.
     let interrupted = Arc::new(AtomicBool::new(false));
     let signal = signal_hook::flag::register(SIGINT, interrupted.clone())?;
+    let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let result = with_changed_files(
         Path::new("."),
+        &config.files.unwrap_or_default(),
         |language, source| crypt::decrypt_source(language, source, &mut project_keys),
         || {
             if interrupted.load(Ordering::Relaxed) {
@@ -43,12 +50,14 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
 /// Saves and changes each file that `change` changes, calls `f`, and then writes the saved files back.
 fn with_changed_files<T>(
     project_dir: &Path,
+    settings: &Files,
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
     f: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
     let backup_dir = create_backup_dir(project_dir)?;
     let mut saved = Vec::new();
-    let result = change_files(project_dir, &backup_dir, &mut saved, &mut change).and_then(|()| f());
+    let result = change_files(project_dir, settings, &backup_dir, &mut saved, &mut change)
+        .and_then(|()| f());
     // Write instead of copy: on macOS, a copy keeps the old modification time, and then cargo does not build the restored files again.
     for relative in &saved {
         let path = project_dir.join(relative);
@@ -79,11 +88,12 @@ fn create_backup_dir(project_dir: &Path) -> Result<PathBuf> {
 
 fn change_files(
     project_dir: &Path,
+    settings: &Files,
     backup_dir: &Path,
     saved: &mut Vec<PathBuf>,
     change: &mut impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
-    for path in files::find(&[project_dir.to_path_buf()])? {
+    for path in files::find(project_dir, &[project_dir.to_path_buf()], settings)? {
         let language = Language::of(&path)?;
         let source =
             fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
@@ -129,7 +139,7 @@ mod tests {
     #[test]
     fn restores_the_files_after_the_call() {
         let dir = temp_project("restore", &["a.rs", "src/b.rs", "c.txt"]);
-        let during = with_changed_files(&dir, reveal, || {
+        let during = with_changed_files(&dir, &Files::default(), reveal, || {
             let backup = dir.join(paths::BACKUP_DIR);
             assert_eq!(
                 fs::read_to_string(backup.join("src/b.rs"))?,
@@ -155,7 +165,7 @@ mod tests {
     fn uses_the_git_directory() {
         let dir = temp_project("git", &["a.rs"]);
         fs::create_dir(dir.join(".git")).unwrap();
-        with_changed_files(&dir, reveal, || {
+        with_changed_files(&dir, &Files::default(), reveal, || {
             assert!(dir.join(paths::GIT_BACKUP_DIR).join("a.rs").exists());
             assert!(!dir.join(paths::BACKUP_DIR).exists());
             Ok(())
@@ -168,7 +178,9 @@ mod tests {
     fn restores_the_files_when_a_change_fails() {
         let dir = temp_project("fail", &["a.rs", "b.rs"]);
         fs::write(dir.join("b.rs"), "bad").unwrap();
-        let result = with_changed_files(&dir, reveal, || -> Result<()> { panic!("called") });
+        let result = with_changed_files(&dir, &Files::default(), reveal, || -> Result<()> {
+            panic!("called")
+        });
         assert!(result.unwrap_err().to_string().ends_with("b.rs"));
         assert_eq!(
             fs::read_to_string(dir.join("a.rs")).unwrap(),
@@ -181,7 +193,9 @@ mod tests {
     fn existing_backup_gives_an_error() {
         let backup = format!("{}/a.rs", paths::BACKUP_DIR);
         let dir = temp_project("exists", &["a.rs", &backup]);
-        let result = with_changed_files(&dir, reveal, || -> Result<()> { panic!("called") });
+        let result = with_changed_files(&dir, &Files::default(), reveal, || -> Result<()> {
+            panic!("called")
+        });
         assert!(result.unwrap_err().to_string().contains("did not restore"));
         assert_eq!(
             fs::read_to_string(dir.join("a.rs")).unwrap(),

@@ -18,7 +18,7 @@ impl Language {
     pub fn of(path: &Path) -> Result<Language> {
         match path.extension().and_then(|ext| ext.to_str()) {
             Some("rs") => Ok(Language::Rust),
-            Some("py") => Ok(Language::Python),
+            Some("py" | "pyw" | "pyi") => Ok(Language::Python),
             _ => bail!("unknown language: {}", path.display()),
         }
     }
@@ -93,6 +93,7 @@ mod tests {
     fn language_of_extension() {
         assert_eq!(Language::of(Path::new("a/b.rs")).unwrap(), Language::Rust);
         assert_eq!(Language::of(Path::new("b.py")).unwrap(), Language::Python);
+        assert_eq!(Language::of(Path::new("b.pyw")).unwrap(), Language::Python);
         assert!(Language::of(Path::new("c.txt")).is_err());
     }
 
