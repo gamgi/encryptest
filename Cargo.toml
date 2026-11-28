@@ -3,6 +3,8 @@ name = "encryptest"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/gamgi/encryptest"
+include = ["src/", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [[bin]]
 name = "encr"

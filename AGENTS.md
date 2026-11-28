@@ -25,5 +25,7 @@ Obey these rules:
 
 - Always add dependencies in a separate commit.
   This commit contains only the changes to `Cargo.toml` and `Cargo.lock`.
+- Never run `cargo publish`.
+  The user always publishes manually.
 - Write short and simple commit messages.
   Give more information only if it is necessary.
