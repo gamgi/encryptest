@@ -137,7 +137,7 @@ Keys and encryption:
 - [x] Checking encryption status
 - [ ] Configurable comment style for encrypted tests
 - [ ] SPDX license for encrypted tests
-- [ ] Support for adding maintainer with public key (`--key`)
+- [x] Support for adding maintainer with public key (`--key`)
 - [x] Support for adding maintainer with key file (`--key-file`, `age -R` format)
 - [ ] Support for adding maintainer with public github key (ed25519)
 - [ ] Support for adding maintainer with public github key (ssh-rsa)

@@ -7,7 +7,7 @@ Remove the completed tasks when the increment is complete.
 
 ## Increment 2
 
-- [ ] Encrypt and decrypt the project key with `ssh-ed25519` and `ssh-rsa` personal keys.
+- [x] Encrypt and decrypt the project key with `ssh-ed25519` and `ssh-rsa` personal keys.
   Check: A unit test shows that an age key, an `ssh-ed25519` key and an `ssh-rsa` key unlock the same project key.
 - [x] Read the public keys from `--key-file` and `--github` in `encr init`.
   Check: Unit tests read a key file and a GitHub key list.
