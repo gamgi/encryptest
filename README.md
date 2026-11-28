@@ -115,6 +115,7 @@ Intended for running trusted contributions in a CI with public logs.
 
 In this mode, test output (stdout, stderr) is either redacted or aggregated.
 Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encrypted data until the next `encr` command restores it.
+For now, the next `encr run` stops with an error instead, and you restore the files from the backup directory manually (see [Limitations](docs/design.md#limitations)).
 
 Does not protect against:
 * Malicious code under test (see [hardened mode](#hardened-mode))
@@ -142,6 +143,7 @@ Does not protect against:
 ## Feature completeness
 
 This is experimental software.
+It runs on Unix only, and many commands in this README are not available yet (see [Limitations](docs/design.md#limitations)).
 
 <details>
 <summary>Click here for the feature checklist</summary>

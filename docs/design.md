@@ -2,6 +2,26 @@
 
 `README.md` gives an overview of the tool and how to use it.
 
+## Limitations
+
+The tool does not have all the functions in this file yet.
+At this time, these limitations apply:
+
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status` and `encr run` are available.
+- Encryptest operates only on Unix, for example Linux and macOS.
+- Encryptest finds only Rust files (`*.rs`).
+  It does not examine hidden directories and `target` directories.
+- In Rust files, encryptest finds only the functions with the `#[test]` attribute.
+- From `encryptest.toml`, encryptest uses only `project.epoch`, `encrypt.note` and `[maintainers]`.
+  It ignores the other settings.
+- `encr init` accepts only `--key`, and each key must be an age key (`age1...`).
+- The personal key must be in an age identity file.
+  The commands do not use SSH keys (step 4 in "Personal key").
+- `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").
+  If the backup directory exists, `encr run` stops with an error and does not change the files.
+  To restore the files, copy them from the backup directory to the project, and then delete the backup directory.
+- `encr status` does not check the integrity of the keys.
+
 ## Configuration
 
 The configuration file is `encryptest.toml`.
