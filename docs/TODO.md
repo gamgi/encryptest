@@ -16,7 +16,7 @@ Remove the completed tasks when the increment is complete.
   A unit test shows that the tool stops with an error for the maintainer names `../x` and `Alice`.
 - [ ] Implement `encr init --key <public key>`.
   Check: A `trycmd` case shows the new `encryptest.toml` and `.encryptest/keys/e1/`.
-- [ ] Encrypt and decrypt the envelope with the project key.
+- [x] Encrypt and decrypt the envelope with the project key.
   Check: A unit test encrypts and decrypts a body, and gets the same bytes.
 - [x] Find the test functions and their bodies in Rust files.
   Check: Snapshot tests on the fixture files.

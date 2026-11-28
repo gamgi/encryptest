@@ -2,6 +2,10 @@ mod cli;
 #[allow(dead_code)]
 mod config;
 #[allow(dead_code)]
+mod envelope;
+#[allow(dead_code)]
+mod keys;
+#[allow(dead_code)]
 mod lang;
 
 use anyhow::{Result, anyhow};
