@@ -29,4 +29,7 @@ Remove the completed tasks when the increment is complete.
 
 ## Open questions
 
-None.
+- The body of an encrypted test is empty.
+  Thus, a test with `#[should_panic]` fails if it runs without decryption.
+  But `docs/design.md` says that an encrypted test passes if it runs without decryption.
+  Which of the two behaviors is correct?
