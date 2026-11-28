@@ -2,9 +2,12 @@
 name = "encryptest"
 version = "0.1.0"
 edition = "2024"
+description = "Encrypt the tests of a software project to obstruct code laundering"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gamgi/encryptest"
-include = ["src/", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+keywords = ["testing", "encryption", "age", "clean-room"]
+categories = ["command-line-utilities"]
+include = ["/src/", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [[bin]]
 name = "encr"
