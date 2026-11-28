@@ -162,13 +162,45 @@ Thus, this command recovers the private project key of e2:
 age -d -i ~/.ssh/id_ed25519 .encryptest/keys/e2/alice.age
 ```
 
+### Personal key
+
+Only these commands read your private personal key:
+
+- `encr decrypt`
+- `encr run`
+- `encr keys sync`
+
+The other commands use only public keys.
+Thus, a contributor can use encryptest, and encryptest does not read the private keys of the contributor.
+
+The commands find the personal key in this sequence:
+
+1. The option `-i <path>` or `--identity <path>`.
+2. The environment variable `ENCRYPTEST_IDENTITY`, which contains a path.
+3. `~/.config/encryptest/identity`, which is an age identity file.
+   For example, `encr keygen` makes this file.
+4. `~/.ssh/id_ed25519`, and then `~/.ssh/id_rsa`.
+
+The commands tell you which key file they use.
+If the key cannot decrypt your `.age` file, the command stops with an error.
+It does not try other keys.
+
+`encr ci` does not use a personal key.
+It uses only `ENCRYPTEST_KEY`.
+
 ### Integrity
 
 The commands `sync`, `rotate` and `status` check the integrity of the keys.
 The keys are correct when these conditions are true:
 
 - `.encryptest/keys/` contains the directories e1 to eN and no other directories.
+- In each epoch, each maintainer has a `.age` file and a `.recipients` file.
+- Each `.recipients` file contains the keys of that maintainer in `[maintainers]`.
 - In each epoch, each `.age` file contains the private key for the `public_key` of that epoch.
+
+`status` and `rotate` check only the conditions that do not need a private key.
+`encr keys sync` checks all the conditions.
+It can check only the `.age` files that your personal key can decrypt.
 
 ### Maintainers
 

@@ -44,6 +44,9 @@ encr encrypt tests/
 encr status
 ```
 
+Only `encr decrypt`, `encr run` and `encr keys sync` read your private key.
+Other commands never read your private keys.
+
 
 ## Usage in CI/CD
 
