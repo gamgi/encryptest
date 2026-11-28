@@ -21,11 +21,11 @@ pub fn encrypt_source(
     note: Option<&str>,
 ) -> Result<(String, usize)> {
     replace_bodies(source, |test, body| {
-        if rust::is_encrypted(body) {
+        if rust::is_encrypted(test, body) {
             return Ok(None);
         }
         let lines = envelope::encrypt(body, recipient, epoch, note)?;
-        Ok(Some(rust::render_body(&lines.join("\n"), &test.indent)))
+        Ok(Some(rust::render_body(test, &lines.join("\n"))))
     })
 }
 
@@ -34,8 +34,8 @@ pub fn decrypt_source(
     source: &str,
     mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
 ) -> Result<(String, usize)> {
-    replace_bodies(source, |_, body| {
-        rust::extract_envelope(body)
+    replace_bodies(source, |test, body| {
+        rust::extract_envelope(test, body)
             .map(|envelope| envelope::decrypt(&envelope, &identity(envelope::epoch(&envelope)?)?))
             .transpose()
     })
@@ -145,7 +145,7 @@ mod tests {
             assert!(
                 tests
                     .iter()
-                    .all(|t| rust::is_encrypted(&encrypted[t.body.clone()]))
+                    .all(|t| rust::is_encrypted(t, &encrypted[t.body.clone()]))
             );
 
             let (decrypted, _) = decrypt_source(&encrypted, |_| Ok(identity.clone())).unwrap();

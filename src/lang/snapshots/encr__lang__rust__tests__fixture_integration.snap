@@ -2,12 +2,12 @@
 source: src/lang/rust.rs
 expression: "describe(include_str!(\"../../tests/fixtures/rust/tests/integration.rs\"))"
 ---
-adds_from_outside (plain, indent "")
+adds_from_outside (plain, indent "", should_panic None)
 
     assert_eq!(add(1, 2), 3);
 
 ---
-overflows (plain, indent "")
+overflows (plain, indent "", should_panic Some(Some("\"overflow\"")))
 
     let _ = add(i32::MAX, 1);
 

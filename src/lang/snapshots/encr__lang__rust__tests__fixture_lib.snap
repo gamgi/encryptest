@@ -2,27 +2,27 @@
 source: src/lang/rust.rs
 expression: "describe(include_str!(\"../../tests/fixtures/rust/src/lib.rs\"))"
 ---
-adds (plain, indent "    ")
+adds (plain, indent "    ", should_panic None)
 
         assert_eq!(add(2, 2), 4);
     
 ---
-uses_helper (plain, indent "    ")
+uses_helper (plain, indent "    ", should_panic None)
 
         assert_eq!(helper(), 2);
     
 ---
-panics (plain, indent "    ")
+panics (plain, indent "    ", should_panic Some(None))
 
         panic!("expected");
     
 ---
-ignored (plain, indent "    ")
+ignored (plain, indent "    ", should_panic None)
 
         assert_eq!(add(0, 0), 1);
     
 ---
-nested_braces (plain, indent "    ")
+nested_braces (plain, indent "    ", should_panic None)
 
         let values = [1, 2, 3];
         for value in values {
@@ -32,9 +32,9 @@ nested_braces (plain, indent "    ")
         }
     
 ---
-one_line (plain, indent "    ")
+one_line (plain, indent "    ", should_panic None)
  assert!(true); 
 ---
-empty (plain, indent "    ")
+empty (plain, indent "    ", should_panic None)
 
 ---

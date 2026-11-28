@@ -16,7 +16,7 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
         let tests = rust::find_tests(source).with_context(|| path.display().to_string())?;
         total += tests.len();
         for test in tests {
-            if !rust::is_encrypted(&source[test.body]) {
+            if !rust::is_encrypted(&test, &source[test.body.clone()]) {
                 text += &format!("{}: {}\n", path.display(), test.name);
                 plain += 1;
             }
@@ -65,15 +65,16 @@ mod tests {
             ),
         ];
         let (text, plain) = report(&files).unwrap();
-        assert_eq!(plain, 4);
+        assert_eq!(plain, 5);
         assert_eq!(
             text,
             indoc! {"
                 tests/encrypted.rs: comment_without_marker
                 tests/encrypted.rs: marker_and_code
                 tests/encrypted.rs: two_comments
+                tests/encrypted.rs: panic_without_should_panic
                 src/lib.rs: plain
-                4 of 6 tests are not encrypted
+                5 of 8 tests are not encrypted
             "}
         );
     }

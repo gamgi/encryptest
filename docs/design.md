@@ -84,6 +84,21 @@ def test_example_encrypted():
 The body of an encrypted test ends with `pass` or the equivalent in the language.
 Thus, if you run an encrypted test without decryption, the test passes.
 
+A test that must panic, for example a Rust test with `#[should_panic]`, passes only if it panics.
+Thus, the body of this test ends with a panic, for example `panic!("test encrypted");`.
+If the attribute has an `expected` text, the panic message contains this text:
+
+```rust
+#[test]
+#[should_panic(expected = "overflow")]
+fn overflows() {
+    /* encrv0.1e1
+    YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
+    */
+    panic!("test encrypted: {}", "overflow");
+}
+```
+
 ## Decryption
 
 `encr decrypt <path>...` replaces each encrypted block with the plaintext test.

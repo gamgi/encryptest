@@ -2,7 +2,7 @@
 source: src/lang/rust.rs
 expression: "describe(include_str!(\"../../tests/fixtures/rust/encrypted.rs\"))"
 ---
-encrypted_with_note (encrypted, indent "")
+encrypted_with_note (encrypted, indent "", should_panic None)
 
     /* encrv0.1e3 - see README.md
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
@@ -10,19 +10,19 @@ encrypted_with_note (encrypted, indent "")
     */
 
 ---
-encrypted_without_note (encrypted, indent "    ")
+encrypted_without_note (encrypted, indent "    ", should_panic None)
 
         /* encrv0.1e1
         ZmFrZSBwYXlsb2Fk
         */
     
 ---
-comment_without_marker (plain, indent "    ")
+comment_without_marker (plain, indent "    ", should_panic None)
 
         /* not encrypted */
     
 ---
-marker_and_code (plain, indent "    ")
+marker_and_code (plain, indent "    ", should_panic None)
 
         /* encrv0.1e1
         ZmFrZSBwYXlsb2Fk
@@ -30,8 +30,24 @@ marker_and_code (plain, indent "    ")
         assert!(true);
     
 ---
-two_comments (plain, indent "    ")
+two_comments (plain, indent "    ", should_panic None)
 
         /* encrv0.1e1 */ /* ZmFrZSBwYXlsb2Fk */
+    
+---
+encrypted_should_panic (encrypted, indent "    ", should_panic Some(Some("\"overflow\"")))
+
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        panic!("test encrypted: {}", "overflow");
+    
+---
+panic_without_should_panic (plain, indent "    ", should_panic None)
+
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        panic!("test encrypted");
     
 ---

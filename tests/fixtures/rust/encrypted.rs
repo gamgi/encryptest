@@ -31,4 +31,21 @@ mod tests {
     fn two_comments() {
         /* encrv0.1e1 */ /* ZmFrZSBwYXlsb2Fk */
     }
+
+    #[test]
+    #[should_panic(expected = "overflow")]
+    fn encrypted_should_panic() {
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        panic!("test encrypted: {}", "overflow");
+    }
+
+    #[test]
+    fn panic_without_should_panic() {
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        panic!("test encrypted");
+    }
 }

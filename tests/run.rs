@@ -61,16 +61,20 @@ fn run_cargo_test_restores_the_files() {
             .arg(alice_key())
             .args(["--", "cargo", "test", "--quiet"]),
     );
-    // The encrypted test with `#[should_panic]` passes only after decryption.
     assert!(success, "{log}");
     assert_eq!(read_files(&dir), encrypted);
     assert!(!dir.join(".encryptest/backup").exists());
+}
+
+#[test]
+fn encrypted_tests_pass_without_decryption() {
+    let (dir, _) = encrypted_fixture("plain-run");
     let (success, log) = run_captured(
         Command::new("cargo")
             .args(["test", "--quiet"])
             .current_dir(&dir),
     );
-    assert!(!success, "{log}");
+    assert!(success, "{log}");
 }
 
 #[test]
