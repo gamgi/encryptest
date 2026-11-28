@@ -14,6 +14,22 @@ The tool can encrypt tests in all programming languages.
 4. Read `docs/patterns.md`.
    This file gives the structure of the code and the conventions.
 
+## Simplicity
+
+Write simple and clear code.
+Obey these rules:
+
+- Write the simplest implementation that is correct.
+  Do not add code or options for a possible future need.
+- Fewer lines are better, but clarity is more important.
+  If you can remove code and the tool still works, remove it.
+- Use clear names instead of comments.
+- Write a comment only if the code cannot show the reason.
+  Do not write a comment that tells what the code does.
+- Write `///` doc comments where they are usual in Rust, but only if they add to the name.
+  Keep them to one line.
+  The doc comments in `src/cli/command.rs` are the help text, so they are necessary.
+
 ## Contributing
 
 Obey the rules in `CONTRIBUTING.md`.

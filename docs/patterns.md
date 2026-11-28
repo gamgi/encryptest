@@ -15,13 +15,13 @@ src/
     ...
   lang/
     mod.rs        # Language trait, body classification, indentation.
-    python.rs
-    rust.rs
+    python.rs     # Tree-sitter grammar, helpers.
+    rust.rs       # Tree-sitter grammar, helpers.
     ...
   ...
 tests/
   fixtures/{python,rust}/  # Source files for snapshot tests.
-  fixtures/keys/           # SSH keys for unit tests only.
+  fixtures/keys/           # Test keys only. See "Test keys".
   cli.rs                   # The trycmd harness for the encr binary.
   cli/                     # One <name>.toml file for each case.
 ```
@@ -76,6 +76,13 @@ Put unit tests in a `#[cfg(test)] mod tests` block in the same file as the code.
 Use `insta` for snapshot tests.
 Snapshots replace each random payload with one `<payload>` line.
 
+### Test keys
+
+It is correct to commit public and private keys for tests.
+These keys protect nothing.
+Put all test keys in `tests/fixtures/keys/`.
+The unit tests and the `trycmd` cases use the same keys.
+
 ### End-to-end tests
 
 `tests/cli.rs` uses `trycmd` to test the `encr` binary.
@@ -83,6 +90,29 @@ Each case is a file `tests/cli/<name>.toml`.
 Put the expected output in the `.toml` file, for example `stderr = '''...'''`, and not in `.stdout` or `.stderr` files.
 Keep the number of cases small, and use unit tests to test the logic.
 
+## Dependencies
+
+Recommended initial crates:
+
+- `age`
+- `ignore`
+- `serde`
+- `signal-hook`
+- `toml`
+- `toml_edit`
+- `tree-sitter`, with a grammar crate for each language
+- `indoc` (dev)
+- `insta` (dev)
+- `trycmd` (dev)
+
+Add crates as needed.
+
+Do not use git or a git crate to find the files.
+Read the directories of the file system instead.
+
 ## Errors
 
-This section is not complete.
+The handlers return `anyhow::Result`.
+`main` returns the error, and the process stops with exit code 1.
+In `--repl` mode, `main` shows the error and reads the next command.
+
