@@ -2,7 +2,7 @@ use std::{
     fs,
     os::unix::process::{CommandExt, ExitStatusExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     thread,
     time::Duration,
 };
@@ -30,15 +30,18 @@ fn encrypted_fixture(name: &str) -> (PathBuf, Vec<Vec<u8>>) {
         fs::copy(fixture.join(file), dir.join(file)).unwrap();
     }
     let init = ["init", "--name", "alice", "--key", ALICE];
-    assert!(encr(&dir).args(init).status().unwrap().success());
-    assert!(
-        encr(&dir)
-            .args(["encrypt", "."])
-            .status()
-            .unwrap()
-            .success()
-    );
+    let (success, log) = run_captured(encr(&dir).args(init));
+    assert!(success, "{log}");
+    let (success, log) = run_captured(encr(&dir).args(["encrypt", "."]));
+    assert!(success, "{log}");
     (dir.clone(), read_files(&dir))
+}
+
+/// Gives the success of the command and its stdout and stderr.
+fn run_captured(command: &mut Command) -> (bool, String) {
+    let output = command.output().unwrap();
+    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    (output.status.success(), log.into_owned())
 }
 
 fn read_files(dir: &Path) -> Vec<Vec<u8>> {
@@ -51,20 +54,23 @@ fn read_files(dir: &Path) -> Vec<Vec<u8>> {
 #[test]
 fn run_cargo_test_restores_the_files() {
     let (dir, encrypted) = encrypted_fixture("run");
-    let status = encr(&dir)
-        .arg("run")
-        .arg("-i")
-        .arg(alice_key())
-        .args(["--", "cargo", "test", "--quiet"])
-        .status()
-        .unwrap();
+    let (success, log) = run_captured(
+        encr(&dir)
+            .arg("run")
+            .arg("-i")
+            .arg(alice_key())
+            .args(["--", "cargo", "test", "--quiet"]),
+    );
     // The encrypted test with `#[should_panic]` passes only after decryption.
-    assert!(status.success());
+    assert!(success, "{log}");
     assert_eq!(read_files(&dir), encrypted);
     assert!(!dir.join(".encryptest/backup").exists());
-    let mut without_encr = Command::new("cargo");
-    without_encr.args(["test", "--quiet"]).current_dir(&dir);
-    assert!(!without_encr.status().unwrap().success());
+    let (success, log) = run_captured(
+        Command::new("cargo")
+            .args(["test", "--quiet"])
+            .current_dir(&dir),
+    );
+    assert!(!success, "{log}");
 }
 
 #[test]
@@ -76,6 +82,7 @@ fn ctrl_c_restores_the_files() {
         .arg(alice_key())
         .args(["--", "sleep", "10"])
         .process_group(0)
+        .stderr(Stdio::null())
         .spawn()
         .unwrap();
     while read_files(&dir) == encrypted {
