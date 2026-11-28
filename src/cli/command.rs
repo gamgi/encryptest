@@ -73,6 +73,12 @@ pub enum Command {
         #[command(subcommand)]
         command: MaintainerCommand,
     },
+
+    /// Manage the keyring
+    Keys {
+        #[command(subcommand)]
+        command: KeysCommand,
+    },
 }
 
 #[derive(Clone, Debug, Subcommand)]
@@ -92,6 +98,15 @@ pub enum MaintainerCommand {
         /// The maintainer name
         #[arg(value_name = "name")]
         name: String,
+    },
+}
+
+#[derive(Clone, Debug, Subcommand)]
+pub enum KeysCommand {
+    /// Encrypt the project keys to the keys in [maintainers], and rotate if a key was removed
+    Sync {
+        #[command(flatten)]
+        identity: Identity,
     },
 }
 

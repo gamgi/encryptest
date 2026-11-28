@@ -1,0 +1,11 @@
+bin.name = "encr"
+args = ["status", "--check"]
+fs.sandbox = true
+status.code = 1
+stdout = '''
+0 of 1 tests are not encrypted
+keyring: e1/alice.recipients is missing
+'''
+stderr = '''
+Error: the keyring is not correct: run encr keys sync
+'''

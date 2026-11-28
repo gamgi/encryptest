@@ -15,6 +15,7 @@ src/
   paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
   status.rs       # encr status.
   run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
+  sync.rs         # encr keys sync. Makes the keyring agree with [maintainers].
   cli/
     command.rs    # The clap definitions. No logic.
     reader.rs     # Reader

@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use crate::{files, lang::Language};
+use crate::{config, files, keys, lang::Language, paths};
 
 /// Gives one line for each plain test and a summary, and the number of plain tests.
 pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
@@ -30,6 +30,7 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
 }
 
 pub fn status(check: bool) -> Result<()> {
+    let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let files = files::find(&[PathBuf::from(".")])?
         .into_iter()
         .map(|path| {
@@ -44,8 +45,15 @@ pub fn status(check: bool) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     let (text, plain) = report(&files)?;
     print!("{text}");
+    let problems = keys::check(Path::new("."), &config);
+    for problem in &problems {
+        println!("keyring: {problem}");
+    }
     if check && plain > 0 {
         bail!("not all tests are encrypted");
+    }
+    if check && !problems.is_empty() {
+        bail!("the keyring is not correct: run encr keys sync");
     }
     Ok(())
 }

@@ -7,7 +7,7 @@
 The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
-- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run` and `encr maintainer` are available.
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr maintainer` and `encr keys sync` are available.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds only Rust files (`*.rs`) and Python files (`*.py`).
   It does not examine hidden directories and `target` directories.
@@ -20,7 +20,6 @@ At this time, these limitations apply:
 - `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").
   If the backup directory exists, `encr run` stops with an error and does not change the files.
   To restore the files, copy them from the backup directory to the project, and then delete the backup directory.
-- `encr status` does not check the integrity of the keys.
 
 ## Configuration
 
@@ -316,6 +315,8 @@ To remove a maintainer, do these steps:
 2. Run `encr keys sync`.
    This command deletes the files of the removed maintainer.
    Then it rotates the project key.
+
+If you remove a key of a maintainer from `[maintainers]`, `encr keys sync` also rotates the project key.
 
 ### Rotation
 

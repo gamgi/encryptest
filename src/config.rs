@@ -148,6 +148,26 @@ pub fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Sets `project.epoch` in the file, and keeps the comments and the format.
+pub fn set_epoch(path: &Path, epoch: u32) -> Result<()> {
+    let text =
+        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|e| anyhow!("{}: {e}", path.display()))?;
+    let item = &mut document["project"]["epoch"];
+    match item.as_value_mut() {
+        Some(value) => {
+            let decor = value.decor().clone();
+            *value = i64::from(epoch).into();
+            *value.decor_mut() = decor;
+        }
+        None => *item = toml_edit::value(i64::from(epoch)),
+    }
+    fs::write(path, document.to_string())
+        .with_context(|| format!("cannot write {}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +287,19 @@ mod tests {
         assert_eq!(config.encrypt.unwrap().note.unwrap(), "encrypted test");
         let config = parse("[encrypt]\nnote = \"see README.md\"").unwrap();
         assert_eq!(config.encrypt.unwrap().note.unwrap(), "see README.md");
+    }
+
+    #[test]
+    fn set_epoch_keeps_the_comments() {
+        let path = crate::paths::temp("epoch.toml");
+        fs::write(&path, EXAMPLE).unwrap();
+        set_epoch(&path, 4).unwrap();
+        let expected = EXAMPLE.replace("epoch = 3 ", "epoch = 4 ");
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+
+        fs::write(&path, "[maintainers]\n").unwrap();
+        set_epoch(&path, 2).unwrap();
+        assert_eq!(load(&path).unwrap().project.epoch, 2);
     }
 
     #[test]

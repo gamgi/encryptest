@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::{Read, Write},
     iter,
@@ -13,12 +13,12 @@ use age::{
 };
 use anyhow::{Context, Result, anyhow};
 
-use crate::paths;
+use crate::{config::Config, paths};
 
 /// The personal key files after `paths::IDENTITY_FILE`, relative to the home directory.
 const SSH_IDENTITY_FILES: [&str; 2] = [".ssh/id_ed25519", ".ssh/id_rsa"];
 
-fn epoch_dir(project_dir: &Path, epoch: u32) -> PathBuf {
+pub fn epoch_dir(project_dir: &Path, epoch: u32) -> PathBuf {
     project_dir.join(paths::KEYS_DIR).join(format!("e{epoch}"))
 }
 
@@ -92,21 +92,52 @@ fn decrypt_armored(identity: &dyn age::Identity, ciphertext: &[u8]) -> Result<Ve
     Ok(plaintext)
 }
 
+/// Parses the public keys of each maintainer.
+pub fn parse_maintainers(
+    maintainers: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeMap<&str, Vec<Box<dyn age::Recipient + Send>>>> {
+    maintainers
+        .iter()
+        .map(|(name, keys)| {
+            let parsed = keys.iter().map(|key| {
+                parse_recipient(key).with_context(|| format!("key of maintainer {name}"))
+            });
+            Ok((name.as_str(), parsed.collect::<Result<Vec<_>>>()?))
+        })
+        .collect()
+}
+
+/// Writes `<name>.age` and `<name>.recipients` of one maintainer in the epoch directory.
+pub fn write_maintainer_files(
+    dir: &Path,
+    name: &str,
+    keys: &[String],
+    recipients: &[Box<dyn age::Recipient + Send>],
+    project_key: &x25519::Identity,
+) -> Result<()> {
+    let identity_file = format!(
+        "# public key: {}\n{}\n",
+        project_key.to_public(),
+        project_key.to_string().expose_secret()
+    );
+    fs::write(
+        dir.join(format!("{name}.age")),
+        encrypt_armored(recipients, identity_file.as_bytes())?,
+    )?;
+    fs::write(
+        dir.join(format!("{name}.recipients")),
+        keys.join("\n") + "\n",
+    )?;
+    Ok(())
+}
+
 /// Makes a new project key for the epoch, and encrypts it to the keys of each maintainer.
 pub fn create_epoch(
     project_dir: &Path,
     epoch: u32,
     maintainers: &BTreeMap<String, Vec<String>>,
 ) -> Result<x25519::Recipient> {
-    let recipients = maintainers
-        .iter()
-        .map(|(name, keys)| {
-            let parsed = keys.iter().map(|key| {
-                parse_recipient(key).with_context(|| format!("key of maintainer {name}"))
-            });
-            Ok((name, keys, parsed.collect::<Result<Vec<_>>>()?))
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let recipients = parse_maintainers(maintainers)?;
 
     let dir = epoch_dir(project_dir, epoch);
     fs::create_dir_all(dir.parent().unwrap())?;
@@ -115,19 +146,78 @@ pub fn create_epoch(
     let identity = x25519::Identity::generate();
     let public_key = identity.to_public();
     fs::write(dir.join("public_key"), format!("{public_key}\n"))?;
-    let identity_file = format!(
-        "# public key: {public_key}\n{}\n",
-        identity.to_string().expose_secret()
-    );
-    for (name, keys, recipients) in recipients {
-        let age_file = encrypt_armored(&recipients, identity_file.as_bytes())?;
-        fs::write(dir.join(format!("{name}.age")), age_file)?;
-        fs::write(
-            dir.join(format!("{name}.recipients")),
-            keys.join("\n") + "\n",
-        )?;
+    for (name, keys) in maintainers {
+        write_maintainer_files(&dir, name, keys, &recipients[name.as_str()], &identity)?;
     }
     Ok(public_key)
+}
+
+/// Gives the file names in the directory, or no names if the directory cannot be read.
+pub fn file_names(dir: &Path) -> BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Reads the keys in `<name>.recipients` of the epoch.
+pub fn read_recipients(project_dir: &Path, epoch: u32, name: &str) -> Option<BTreeSet<String>> {
+    let path = epoch_dir(project_dir, epoch).join(format!("{name}.recipients"));
+    let text = fs::read_to_string(path).ok()?;
+    Some(trimmed_keys(text.lines()))
+}
+
+pub fn trimmed_keys<'a>(keys: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
+    keys.into_iter()
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// Gives the problems of the keyring that do not need a private key, with paths relative to the keys directory.
+pub fn check(project_dir: &Path, config: &Config) -> Vec<String> {
+    let epochs = 1..=config.project.epoch;
+    let epoch_names: BTreeSet<String> = epochs.clone().map(|epoch| format!("e{epoch}")).collect();
+    let mut problems: Vec<String> = file_names(&project_dir.join(paths::KEYS_DIR))
+        .difference(&epoch_names)
+        .map(|name| format!("{name} is not an epoch of the project"))
+        .collect();
+    for epoch in epochs {
+        let dir = epoch_dir(project_dir, epoch);
+        if !dir.is_dir() {
+            problems.push(format!("e{epoch} is missing"));
+            continue;
+        }
+        let mut expected = BTreeSet::from(["public_key".to_string()]);
+        if !dir.join("public_key").is_file() {
+            problems.push(format!("e{epoch}/public_key is missing"));
+        } else if public_key(project_dir, epoch).is_err() {
+            problems.push(format!("e{epoch}/public_key does not contain an age key"));
+        }
+        for (name, keys) in &config.maintainers {
+            for file in [format!("{name}.age"), format!("{name}.recipients")] {
+                if !dir.join(&file).is_file() {
+                    problems.push(format!("e{epoch}/{file} is missing"));
+                }
+                expected.insert(file);
+            }
+            let recipients = read_recipients(project_dir, epoch, name);
+            if recipients
+                .is_some_and(|found| found != trimmed_keys(keys.iter().map(String::as_str)))
+            {
+                problems.push(format!(
+                    "e{epoch}/{name}.recipients does not contain the keys of {name} in [maintainers]"
+                ));
+            }
+        }
+        for file in file_names(&dir).difference(&expected) {
+            problems.push(format!("e{epoch}/{file} is not a file of a maintainer"));
+        }
+    }
+    problems
 }
 
 /// Reads the public project key of the epoch.
@@ -142,8 +232,23 @@ pub fn public_key(project_dir: &Path, epoch: u32) -> Result<x25519::Recipient> {
 
 /// Decrypts the project key of the epoch with the personal key file.
 pub fn unlock(project_dir: &Path, epoch: u32, identity_path: &Path) -> Result<x25519::Identity> {
+    try_unlock(project_dir, epoch, identity_path)?.ok_or_else(|| {
+        anyhow!(
+            "key file {} is not a key of a maintainer in e{epoch}",
+            identity_path.display()
+        )
+    })
+}
+
+/// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
+pub fn try_unlock(
+    project_dir: &Path,
+    epoch: u32,
+    identity_path: &Path,
+) -> Result<Option<x25519::Identity>> {
     eprintln!("using key file {}", identity_path.display());
     let identity = read_personal_key(identity_path)?;
+    let public_key = public_key(project_dir, epoch)?.to_string();
 
     let dir = epoch_dir(project_dir, epoch);
     let mut paths: Vec<PathBuf> = fs::read_dir(&dir)
@@ -151,6 +256,7 @@ pub fn unlock(project_dir: &Path, epoch: u32, identity_path: &Path) -> Result<x2
         .map(|entry| Ok(entry?.path()))
         .collect::<Result<_>>()?;
     paths.sort();
+    let mut project_key = None;
     for age_path in paths
         .into_iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "age"))
@@ -158,14 +264,19 @@ pub fn unlock(project_dir: &Path, epoch: u32, identity_path: &Path) -> Result<x2
         let ciphertext =
             fs::read(&age_path).with_context(|| format!("cannot read {}", age_path.display()))?;
         if let Ok(plaintext) = decrypt_armored(identity.as_ref(), &ciphertext) {
-            return parse_identity(&String::from_utf8(plaintext)?)
-                .with_context(|| format!("{} does not contain a project key", age_path.display()));
+            let key = parse_identity(&String::from_utf8(plaintext)?)
+                .ok()
+                .filter(|key| key.to_public().to_string() == public_key)
+                .ok_or_else(|| {
+                    anyhow!(
+                        "{} does not contain the private key of {public_key}",
+                        age_path.display()
+                    )
+                })?;
+            project_key = Some(key);
         }
     }
-    Err(anyhow!(
-        "key file {} is not a key of a maintainer in e{epoch}",
-        identity_path.display()
-    ))
+    Ok(project_key)
 }
 
 /// Gives the path of the personal key file.
@@ -314,6 +425,77 @@ mod tests {
         let identity = unlock(&project_dir, 1, &key_path("alice")).unwrap();
         let body = envelope::decrypt(&lines.unwrap().join("\n"), &identity).unwrap();
         assert_eq!(body, "assert!(true);\n");
+    }
+
+    fn alice_and_bob_config() -> Config {
+        Config {
+            maintainers: BTreeMap::from([
+                ("alice".to_string(), vec![public_key_of("alice")]),
+                ("bob".to_string(), vec![public_key_of("bob")]),
+            ]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn check_finds_no_problems_in_a_correct_keyring() {
+        let project_dir = temp_project("check-correct");
+        create_alice_and_bob(&project_dir);
+        assert_eq!(
+            check(&project_dir, &alice_and_bob_config()),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn check_finds_a_missing_recipients_file() {
+        let project_dir = temp_project("check-missing");
+        create_alice_and_bob(&project_dir);
+        fs::remove_file(epoch_dir(&project_dir, 1).join("bob.recipients")).unwrap();
+        assert_eq!(
+            check(&project_dir, &alice_and_bob_config()),
+            ["e1/bob.recipients is missing"]
+        );
+    }
+
+    #[test]
+    fn check_finds_an_extra_name() {
+        let project_dir = temp_project("check-extra-name");
+        create_alice_and_bob(&project_dir);
+        let mut config = alice_and_bob_config();
+        config.maintainers.remove("bob");
+        assert_eq!(
+            check(&project_dir, &config),
+            [
+                "e1/bob.age is not a file of a maintainer",
+                "e1/bob.recipients is not a file of a maintainer"
+            ]
+        );
+    }
+
+    #[test]
+    fn check_finds_a_changed_key() {
+        let project_dir = temp_project("check-changed");
+        create_alice_and_bob(&project_dir);
+        let mut config = alice_and_bob_config();
+        config
+            .maintainers
+            .insert("bob".into(), vec![ssh_public_key_of("carol")]);
+        assert_eq!(
+            check(&project_dir, &config),
+            ["e1/bob.recipients does not contain the keys of bob in [maintainers]"]
+        );
+    }
+
+    #[test]
+    fn check_finds_an_extra_directory() {
+        let project_dir = temp_project("check-extra-dir");
+        create_alice_and_bob(&project_dir);
+        fs::create_dir(epoch_dir(&project_dir, 2)).unwrap();
+        assert_eq!(
+            check(&project_dir, &alice_and_bob_config()),
+            ["e2 is not an epoch of the project"]
+        );
     }
 
     #[test]

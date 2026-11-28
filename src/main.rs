@@ -8,6 +8,7 @@ mod lang;
 mod paths;
 mod run;
 mod status;
+mod sync;
 
 use anyhow::{Result, anyhow};
 use clap::{CommandFactory, Parser};
@@ -42,6 +43,9 @@ fn main() -> Result<()> {
                     code => std::process::exit(code),
                 }),
             Command::Maintainer { command } => cli::maintainer::maintainer(&command),
+            Command::Keys {
+                command: cli::command::KeysCommand::Sync { identity },
+            } => sync::sync(identity.path.as_deref()),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),

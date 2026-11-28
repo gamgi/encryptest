@@ -21,7 +21,7 @@ Remove the completed tasks when the increment is complete.
 - [x] Implement `encr maintainer add` and `encr maintainer remove`.
   Check: A `trycmd` case shows the changed `encryptest.toml`.
   The comments in `encryptest.toml` do not change.
-- [ ] Check the integrity of the keyring, and implement `encr keys sync`.
+- [x] Check the integrity of the keyring, and implement `encr keys sync`.
   Check: `encr status` shows a missing `.recipients` file.
   After `encr keys sync`, a new maintainer can decrypt the tests of all epochs.
   After you remove a maintainer, `encr keys sync` rotates the project key.
