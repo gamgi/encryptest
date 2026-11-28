@@ -128,7 +128,7 @@ The command sets the key and the output:
 | Command    | Key                 | Output                |
 | ---------- | ------------------- | --------------------- |
 | `encr run` | Your personal key.  | All output.           |
-| `encr ci`  | `ENCRYPTEST_KEY`.   | Redacted or aggregated output. |
+| `encr ci`  | `ENCRYPTEST_KEY`.   | A summary (see "Output"). |
 
 The mode flag sets the sandbox:
 
@@ -147,9 +147,44 @@ Hardened mode is available only on Linux.
 If the sandbox is not available, `--hardened` stops with an error.
 Encryptest does not run the tests without the sandbox.
 
+### Output
+
+`encr ci` does not show the output of the test command.
+It shows only a summary.
+The option `--output <mode>` or the environment variable `ENCRYPTEST_OUTPUT` sets the mode:
+
+- `aggregated` shows the result and the test counts.
+  This is the default.
+- `result` shows only the result.
+
+This is a summary in the `aggregated` mode:
+
+```
+decrypted 100 tests
+tests failed: 2 failed, 98 passed
+```
+
+The result is `tests passed`, `tests failed` or `unknown result`.
+Encryptest finds the result in the output of `cargo test` and `pytest`.
+The result is `unknown result` in these conditions:
+
+- The output does not contain exactly one summary of the test runner.
+  For example, this occurs if the build fails.
+- A count is larger than the number of tests that encryptest decrypted.
+
+`encr ci` exits with 0 only if the result is `tests passed`.
+For all other results, it exits with 1.
+
+In hardened mode, the code under test can control the result and the test counts.
+Thus, each run can send some data to the log.
+With 100 tests, this is approximately 14 bits with `aggregated` and approximately 2 bits with `result`.
+
+Also, a `tests passed` result in hardened mode does not show that the tests pass.
+Before you merge a pull request, run the tests on your computer.
+
 ### Security settings
 
-The security settings are the mode, the network access and the sandbox backend.
+The security settings are the mode, the output mode, the network access and the sandbox backend.
 Encryptest reads the security settings only from options and environment variables.
 It does not read them from `encryptest.toml`, because a pull request can change that file.
 If `encryptest.toml` contains a security setting, `encr ci` stops with an error.

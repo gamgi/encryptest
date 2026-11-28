@@ -72,7 +72,7 @@ There are two modes of operation:
 Trusted `encr run --trusted` protects against accidental exposure of encrypted tests.
 Intended for running trusted contributions in a CI with public logs.
 
-In this mode, test output (stdout, stderr) is either redacted or aggregated.
+In this mode, `encr ci` replaces the test output (stdout, stderr) with a summary (test counts, or only pass/fail) (see [Output](docs/design.md#output)).
 Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encrypted data until the next `encr` command restores it.
 For now, the next `encr run` stops with an error instead, and you restore the files from the backup directory manually (see [Limitations](docs/design.md#limitations)).
 
@@ -88,7 +88,7 @@ Intended for running untrusted contributions locally and in a CI with public log
 
 In this mode, tests are run within a sandbox (Linux only).
 Tests are decrypted in-memory and process interruptions (SIGKILL) should not leave un-encrypted data.
-Test output (stdout, stderr) is aggregated.
+Test output (stdout, stderr) is replaced the same way as in trusted mode.
 Network access is blocked by default.
 
 Security settings (mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
@@ -98,6 +98,8 @@ Does not protect against:
 * Sandbox escaping
 * Malicious or former maintainers
 * Pull request code that runs outside the sandbox (for example in CI setup steps)
+* Leaking a few bits per run through the test results
+* Faked test results (run the tests locally before merging)
 
 ## Tips
 
@@ -142,13 +144,12 @@ Keys and encryption:
 - [ ] Support for removing maintainer (`encr maintainer remove <name>`)
 - [ ] SSH personal keys and passphrases (local)
 - [ ] Whole-file encryption (snapshots, golden files, fixtures)
+- [ ] Encrypted test output for maintainers (`encr ci`)
 
 
 Trusted mode:
 - [ ] On-disk decryption and restoration
-- [ ] Output redaction and filtering
-- [ ] Output aggregation (test counts)
-- [ ] TTY support
+- [ ] Output aggregation (test counts, or only pass/fail)
 
 Hardened mode:
 - [ ] In-memory decryption
