@@ -147,11 +147,13 @@ This is experimental software.
 <summary>Click here for the feature checklist</summary>
 
 General:
-- [ ] Support for Python and Rust
+- [ ] Support for Rust
+- [ ] Support for Python
 - [ ] Support for Javascript and Typescript
 - [ ] Support for most common languages
 - [ ] Configurable encryption level (test body, name)
 - [ ] Configurable file inclusion and exclusion
+- [ ] Excluding single tests with a comment
 - [ ] Automatically decrypting when running tests
 - [ ] Recovery tools for interrupted operation
 - [ ] Git integration (diff and merge drivers for encrypted tests)
@@ -192,6 +194,7 @@ Additional features:
 - [ ] Steganographic encryption
 - [ ] Fake tests
 - [ ] Post-quantum project keys (ML-KEM hybrid)
+- [ ] Git worktree support
 
 </details>
 

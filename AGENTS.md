@@ -14,6 +14,16 @@ The tool can encrypt tests in all programming languages.
 4. Read `docs/patterns.md`.
    This file gives the structure of the code and the conventions.
 
+## Plan and tasks
+
+1. Read `docs/PLAN.md`.
+   This file gives the increments of the project.
+2. Read `docs/TODO.md`.
+   This file gives the tasks of the current increment.
+3. When you complete a task, update `docs/TODO.md` in the same commit.
+4. When a feature works and has tests, mark it in "Feature completeness" in `README.md` in the same commit.
+   Do not mark a feature that is only partly complete.
+
 ## Simplicity
 
 Write simple and clear code.
