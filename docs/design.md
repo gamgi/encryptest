@@ -138,6 +138,10 @@ There are two types of keys:
   With a personal key, a maintainer can decrypt all tests.
 
 `[maintainers]` gives the personal public keys of each maintainer.
+A maintainer name can contain only the characters `a-z`, `0-9`, `_` and `-`.
+This is necessary because the name is also a file name in the keyring.
+If a name in `encryptest.toml` contains other characters, all commands stop with an error.
+`--github` changes the handle to lowercase letters.
 
 `[project]` gives the epoch of the current project key.
 Each epoch has one project key: e1, e2, and so on.
