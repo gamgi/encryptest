@@ -56,3 +56,8 @@ Obey these rules:
   The user always publishes manually.
 - Write short and simple commit messages.
   Give more information only if it is necessary.
+- In shell commands, do not use shell variables, `$(...)`, backticks, heredocs or loops.
+  Do not use `cd` before `git`.
+  These commands stop for a permission prompt.
+  Write files with the file tools.
+  Put temporary files in `target/`, and give their full paths.

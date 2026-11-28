@@ -139,9 +139,9 @@ Keys and encryption:
 - [ ] SPDX license for encrypted tests
 - [x] Support for adding maintainer with public key (`--key`)
 - [x] Support for adding maintainer with key file (`--key-file`, `age -R` format)
-- [ ] Support for adding maintainer with public github key (ed25519)
-- [ ] Support for adding maintainer with public github key (ssh-rsa)
-- [ ] Support for removing maintainer (`encr maintainer remove <name>`)
+- [x] Support for adding maintainer with public github key (ed25519)
+- [x] Support for adding maintainer with public github key (ssh-rsa)
+- [x] Support for removing maintainer (`encr maintainer remove <name>`)
 - [ ] SSH personal keys and passphrases (local)
 - [ ] Whole-file encryption (snapshots, golden files, fixtures)
 - [ ] Encrypted test output for maintainers (`encr ci`)

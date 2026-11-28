@@ -10,14 +10,17 @@ At this time, these limitations apply:
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr maintainer` and `encr keys sync` are available.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
-  A file in `files.extend-include` must be a Rust file or a Python file (`*.py`, `*.pyw` or `*.pyi`).
+  A file in `files.extend-include` must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   Encryptest does not examine hidden directories and `target` directories.
 - Encryptest reads only the `.gitignore` files in the project directory and its subdirectories.
+  It does not read `.git/info/exclude` and the global gitignore file.
 - In Rust files, encryptest finds only the functions with the `#[test]` attribute.
 - In Python files, encryptest finds only the test functions that pytest finds by default.
   These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[files]`, `encrypt.note` and `[maintainers]`.
   It ignores the other settings.
+- Encryptest does not use the `encr-exclude` comment.
+  To keep the tests of a file in plain text, use `files.extend-exclude`.
 - The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").
   If the backup directory exists, `encr run` stops with an error and does not change the files.
@@ -227,7 +230,7 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
 
 ```
 .encryptest/
-  keys/                  # Committed. `encr init`, `encr keys` and `encr maintainer` write here.
+  keys/                  # Committed. `encr init` and `encr keys` write here.
     e1/
       public_key         # The public key of e1 (age1...), in plain text.
       alice.age          # The private key of e1, encrypted to the keys of alice.
@@ -272,7 +275,7 @@ It uses only `ENCRYPTEST_KEY`.
 
 ### Integrity
 
-The commands `sync`, `rotate` and `status` check the integrity of the keys.
+The commands `encr keys sync` and `encr status` check the integrity of the keys.
 The keys are correct when these conditions are true:
 
 - `.encryptest/keys/` contains the directories e1 to eN and no other directories.
@@ -280,7 +283,7 @@ The keys are correct when these conditions are true:
 - Each `.recipients` file contains the keys of that maintainer in `[maintainers]`.
 - In each epoch, each `.age` file contains the private key for the `public_key` of that epoch.
 
-`status` and `rotate` check only the conditions that do not need a private key.
+`encr status` checks only the conditions that do not need a private key.
 `encr keys sync` checks all the conditions.
 It can check only the `.age` files that your personal key can decrypt.
 

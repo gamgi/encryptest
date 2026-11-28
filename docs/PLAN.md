@@ -17,9 +17,9 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 2.
+The current increment is increment 3.
 
-## Increment 1: Encrypt and run one Rust project
+## Increment 1: Encrypt and run one Rust project (done)
 
 Goal: A maintainer can encrypt the tests of a small Rust project, run them, and commit the ciphertext.
 
@@ -45,7 +45,7 @@ Exit criteria:
 - Snapshot tests cover the Rust parser and the envelope.
 - The checks in `CONTRIBUTING.md` pass in GitHub Actions on each push and pull request.
 
-## Increment 2: Python and maintainers
+## Increment 2: Python and maintainers (done)
 
 Goal: The tool supports two languages and more than one maintainer.
 

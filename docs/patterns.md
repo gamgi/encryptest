@@ -11,29 +11,31 @@ src/
   envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
   keys.rs         # The keyring: makes the project key of an epoch and unlocks it with a personal key.
   crypt.rs        # encr encrypt and encr decrypt. Replaces the test bodies in a source.
-  files.rs        # Finds the source files in the given paths.
+  files.rs        # Finds the source files in the given paths, with the [files] settings.
   paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
-  status.rs       # encr status.
+  status.rs       # encr status. Also shows the problems of the keyring.
   run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
-  sync.rs         # encr keys sync. Makes the keyring agree with [maintainers].
+  sync.rs         # encr keys sync. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/
     command.rs    # The clap definitions. No logic.
     reader.rs     # Reader
     init.rs       # encr init.
+    key_source.rs # Reads the public keys of --key, --key-file and --github.
     maintainer.rs # encr maintainer add and encr maintainer remove.
     utils.rs      # Shared helpers
   lang/
     mod.rs        # The Test type, the language of a file, the envelope in a comment, indentation.
     rust.rs       # Tree-sitter grammar, finds the tests, writes and reads the encrypted body.
     python.rs     # The same as rust.rs, for Python.
+    snapshots/    # The insta snapshots of the parsers.
 tests/
-  fixtures/rust/  # A Rust crate for snapshot tests and end-to-end tests.
-  fixtures/python/ # A Python project for snapshot tests and end-to-end tests.
-  fixtures/keys/  # Test keys only. See "Test keys".
-  cli.rs          # The trycmd harness for the encr binary.
-  cli/            # One <name>.toml file for each case.
-  run.rs          # End-to-end tests for encr run on a copy of each fixture project.
-  maintainers.rs  # End-to-end tests for maintainers with different key types and for key rotation.
+  fixtures/rust/   # A Rust crate for snapshot tests and end-to-end tests.
+  fixtures/python/ # A Python project with pytest tests, for snapshot tests and end-to-end tests.
+  fixtures/keys/   # Test keys only. See "Test keys".
+  cli.rs           # The trycmd harness for the encr binary.
+  cli/             # One <name>.toml file for each case, and a <name>.in directory if the case needs files.
+  run.rs           # End-to-end tests for encr run on a copy of each fixture project.
+  maintainers.rs   # End-to-end tests for maintainers with different key types and for key rotation.
 ```
 
 ## CLI
@@ -91,12 +93,26 @@ These keys protect nothing.
 Put all test keys in `tests/fixtures/keys/`.
 The unit tests and the `trycmd` cases use the same keys.
 
+These are the keys:
+
+- `alice.key` and `bob.key` are age identity files.
+- `carol.key` is an `ssh-ed25519` key, and `dave.key` is an `ssh-rsa` key.
+- `erin.key` is an `ssh-ed25519` key with a passphrase.
+- Each `.pub` file is the public key of an SSH key.
+
 ### End-to-end tests
 
 `tests/cli.rs` uses `trycmd` to test the `encr` binary.
 Each case is a file `tests/cli/<name>.toml`.
 Put the expected output in the `.toml` file, for example `stderr = '''...'''`, and not in `.stdout` or `.stderr` files.
 Keep the number of cases small, and use unit tests to test the logic.
+
+A `decrypt_*` case needs a personal key.
+`tests/cli.rs` runs each of these cases with `ENCRYPTEST_IDENTITY` set to a key in `tests/fixtures/keys/`.
+To add a `decrypt_*` case, add it and its key to the list in `tests/cli.rs`.
+
+`tests/run.rs` and `tests/maintainers.rs` run the `encr` binary on a copy of a fixture project.
+`tests/run.rs` runs the Python tests with `uv run --no-project --with pytest pytest`.
 
 ## Dependencies
 
