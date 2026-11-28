@@ -12,10 +12,10 @@ Remove the completed tasks when the increment is complete.
 - [x] Read the public keys from `--key-file` and `--github` in `encr init`.
   Check: Unit tests read a key file and a GitHub key list.
   A `trycmd` case shows `encr init --key-file`.
-- [ ] Find the test functions and their bodies in Python files.
+- [x] Find the test functions and their bodies in Python files.
   Check: Snapshot tests on the fixture files.
   `encr decrypt` after `encr encrypt` gives the same bytes.
-  The Python fixture project passes `encr run -- python3 -m pytest`.
+  The Python fixture project passes `encr run -- uv run --with pytest pytest`.
 - [ ] Use `extend-include`, `extend-exclude` and `respect-gitignore` from `[files]`.
   Check: A unit test for each setting.
 - [ ] Implement `encr maintainer add` and `encr maintainer remove`.

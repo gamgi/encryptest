@@ -1,0 +1,46 @@
+---
+source: src/lang/python.rs
+expression: "describe(include_str!(\"../../tests/fixtures/python/tests/test_calc.py\"))"
+---
+test_add (plain, indent "")
+
+    assert add(2, 3) == 5
+---
+test_docstring (plain, indent "")
+
+    """The docstring is part of the body."""
+    assert add(-1, 1) == 0
+---
+test_comment (plain, indent "")
+
+    # A comment in the body.
+    total = 0
+    for n in numbers():
+        total = add(total, n)
+    assert total == 6  # A comment after the code.
+---
+test_one_line (plain, indent "")
+ assert add(1, 1) == 2
+---
+test_parametrized (plain, indent "")
+
+    assert add(a, b) == expected
+---
+test_divide (plain, indent "    ")
+
+        assert divide(6, 3) == 2
+---
+test_by_zero (plain, indent "    ")
+
+        with pytest.raises(ZeroDivisionError):
+            divide(1, 0)
+---
+test_tabs (plain, indent "\t")
+
+		assert add(1, 2) == 3
+		# A trailing comment.
+---
+test_last (plain, indent "\t")
+
+		assert divide(1, 1) == 1
+---

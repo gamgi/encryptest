@@ -1,0 +1,42 @@
+---
+source: src/lang/python.rs
+expression: "describe(include_str!(\"../../tests/fixtures/python/encrypted.py\"))"
+---
+test_encrypted_with_note (encrypted, indent "")
+
+    """encrv0.1e3 - see README.md
+    YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
+    ZmFrZSBwYXlsb2Fk
+    """
+    pass
+---
+test_encrypted_without_note (encrypted, indent "    ")
+
+        """encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        """
+        pass
+---
+test_string_without_marker (plain, indent "    ")
+
+        """not encrypted"""
+        pass
+---
+test_marker_and_code (plain, indent "    ")
+
+        """encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        """
+        assert True
+---
+test_two_strings (plain, indent "    ")
+
+        """encrv0.1e1""" """ZmFrZSBwYXlsb2Fk"""
+        pass
+---
+test_no_pass (plain, indent "    ")
+
+        """encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        """
+---

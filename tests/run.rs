@@ -8,7 +8,22 @@ use std::{
 };
 
 const ALICE: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
-const FILES: [&str; 3] = ["Cargo.toml", "src/lib.rs", "tests/integration.rs"];
+const PYTEST: [&str; 6] = ["uv", "run", "--no-project", "--with", "pytest", "pytest"];
+
+struct Fixture {
+    dir: &'static str,
+    files: &'static [&'static str],
+}
+
+const RUST: Fixture = Fixture {
+    dir: "rust",
+    files: &["Cargo.toml", "src/lib.rs", "tests/integration.rs"],
+};
+
+const PYTHON: Fixture = Fixture {
+    dir: "python",
+    files: &["pyproject.toml", "calc.py", "tests/test_calc.py"],
+};
 
 fn alice_key() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys/alice.key")
@@ -20,21 +35,23 @@ fn encr(dir: &Path) -> Command {
     command
 }
 
-/// Copies the fixture crate, encrypts it for alice and gives the bytes of the files.
-fn encrypted_fixture(name: &str) -> (PathBuf, Vec<Vec<u8>>) {
+/// Copies the fixture project, encrypts it for alice and gives the bytes of the files.
+fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>>) {
     let dir = std::env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
     fs::remove_dir_all(&dir).ok();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust");
-    for file in FILES {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture.dir);
+    for file in fixture.files {
         fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
-        fs::copy(fixture.join(file), dir.join(file)).unwrap();
+        fs::copy(source.join(file), dir.join(file)).unwrap();
     }
     let init = ["init", "--name", "alice", "--key", ALICE];
     let (success, log) = run_captured(encr(&dir).args(init));
     assert!(success, "{log}");
     let (success, log) = run_captured(encr(&dir).args(["encrypt", "."]));
     assert!(success, "{log}");
-    (dir.clone(), read_files(&dir))
+    (dir.clone(), read_files(fixture, &dir))
 }
 
 /// Gives the success of the command and its stdout and stderr.
@@ -44,8 +61,9 @@ fn run_captured(command: &mut Command) -> (bool, String) {
     (output.status.success(), log.into_owned())
 }
 
-fn read_files(dir: &Path) -> Vec<Vec<u8>> {
-    FILES
+fn read_files(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
+    fixture
+        .files
         .iter()
         .map(|file| fs::read(dir.join(file)).unwrap())
         .collect()
@@ -53,7 +71,7 @@ fn read_files(dir: &Path) -> Vec<Vec<u8>> {
 
 #[test]
 fn run_cargo_test_restores_the_files() {
-    let (dir, encrypted) = encrypted_fixture("run");
+    let (dir, encrypted) = encrypted_fixture(&RUST, "run");
     let (success, log) = run_captured(
         encr(&dir)
             .arg("run")
@@ -62,13 +80,48 @@ fn run_cargo_test_restores_the_files() {
             .args(["--", "cargo", "test", "--quiet"]),
     );
     assert!(success, "{log}");
-    assert_eq!(read_files(&dir), encrypted);
+    assert_eq!(read_files(&RUST, &dir), encrypted);
     assert!(!dir.join(".encryptest/backup").exists());
 }
 
 #[test]
+fn run_pytest_restores_the_files() {
+    let (dir, encrypted) = encrypted_fixture(&PYTHON, "run-pytest");
+    let (success, log) = run_captured(
+        encr(&dir)
+            .arg("run")
+            .arg("-i")
+            .arg(alice_key())
+            .arg("--")
+            .args(PYTEST)
+            .arg("-q"),
+    );
+    assert!(success, "{log}");
+    assert!(log.contains("decrypted 9 tests"), "{log}");
+    assert_eq!(read_files(&PYTHON, &dir), encrypted);
+    assert!(!dir.join(".encryptest/backup").exists());
+}
+
+#[test]
+fn encrypted_pytest_tests_pass_without_decryption() {
+    let (dir, encrypted) = encrypted_fixture(&PYTHON, "plain-pytest");
+    let tests = String::from_utf8_lossy(&encrypted[2]);
+    assert!(
+        tests.contains("\"\"\"encrv0.1e1 - encrypted test\n"),
+        "{tests}"
+    );
+    let (success, log) = run_captured(
+        Command::new(PYTEST[0])
+            .args(&PYTEST[1..])
+            .arg("-q")
+            .current_dir(&dir),
+    );
+    assert!(success, "{log}");
+}
+
+#[test]
 fn encrypted_tests_pass_without_decryption() {
-    let (dir, encrypted) = encrypted_fixture("plain-run");
+    let (dir, encrypted) = encrypted_fixture(&RUST, "plain-run");
     let lib = String::from_utf8_lossy(&encrypted[1]);
     assert!(lib.contains("/* encrv0.1e1 - encrypted test\n"), "{lib}");
     let (success, log) = run_captured(
@@ -81,7 +134,7 @@ fn encrypted_tests_pass_without_decryption() {
 
 #[test]
 fn ctrl_c_restores_the_files() {
-    let (dir, encrypted) = encrypted_fixture("ctrl-c");
+    let (dir, encrypted) = encrypted_fixture(&RUST, "ctrl-c");
     let mut child = encr(&dir)
         .arg("run")
         .arg("-i")
@@ -91,7 +144,7 @@ fn ctrl_c_restores_the_files() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    while read_files(&dir) == encrypted {
+    while read_files(&RUST, &dir) == encrypted {
         thread::sleep(Duration::from_millis(10));
     }
     thread::sleep(Duration::from_millis(200));
@@ -106,6 +159,6 @@ fn ctrl_c_restores_the_files() {
     );
     let status = child.wait().unwrap();
     assert_eq!(status.code(), Some(128 + 2), "{:?}", status.signal());
-    assert_eq!(read_files(&dir), encrypted);
+    assert_eq!(read_files(&RUST, &dir), encrypted);
     assert!(!dir.join(".encryptest/backup").exists());
 }

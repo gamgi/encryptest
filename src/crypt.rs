@@ -9,33 +9,36 @@ use anyhow::{Context, Result};
 
 use crate::{
     config, envelope, files, keys,
-    lang::{Test, rust},
+    lang::{Language, Test},
     paths,
 };
 
 /// Gives the source with each plain test body encrypted, and the number of changed tests.
 pub fn encrypt_source(
+    language: Language,
     source: &str,
     recipient: &x25519::Recipient,
     epoch: u32,
     note: Option<&str>,
 ) -> Result<(String, usize)> {
-    replace_bodies(source, |test, body| {
-        if rust::is_encrypted(test, body) {
+    replace_bodies(language, source, |test, body| {
+        if language.is_encrypted(test, body) {
             return Ok(None);
         }
         let lines = envelope::encrypt(body, recipient, epoch, note)?;
-        Ok(Some(rust::render_body(test, &lines.join("\n"))))
+        Ok(Some(language.render_body(test, &lines.join("\n"))))
     })
 }
 
 /// Gives the source with each encrypted test body decrypted, and the number of changed tests.
 pub fn decrypt_source(
+    language: Language,
     source: &str,
     mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
 ) -> Result<(String, usize)> {
-    replace_bodies(source, |test, body| {
-        rust::extract_envelope(test, body)
+    replace_bodies(language, source, |test, body| {
+        language
+            .extract_envelope(test, body)
             .map(|envelope| envelope::decrypt(&envelope, &identity(envelope::epoch(&envelope)?)?))
             .transpose()
     })
@@ -46,15 +49,15 @@ pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
     let epoch = config.project.epoch;
     let recipient = keys::public_key(Path::new("."), epoch)?;
     let note = config.encrypt.unwrap_or_default().note;
-    rewrite(paths, "encrypted", |source| {
-        encrypt_source(source, &recipient, epoch, note.as_deref())
+    rewrite(paths, "encrypted", |language, source| {
+        encrypt_source(language, source, &recipient, epoch, note.as_deref())
     })
 }
 
 pub fn decrypt(paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
     let mut project_keys = project_keys(keys::identity_path(identity_path)?);
-    rewrite(paths, "decrypted", |source| {
-        decrypt_source(source, &mut project_keys)
+    rewrite(paths, "decrypted", |language, source| {
+        decrypt_source(language, source, &mut project_keys)
     })
 }
 
@@ -75,12 +78,14 @@ pub fn project_keys(identity_path: PathBuf) -> impl FnMut(u32) -> Result<x25519:
 fn rewrite(
     paths: &[PathBuf],
     verb: &str,
-    mut change: impl FnMut(&str) -> Result<(String, usize)>,
+    mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
     for path in files::find(paths)? {
+        let language = Language::of(&path)?;
         let source =
             fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
-        let (changed, count) = change(&source).with_context(|| path.display().to_string())?;
+        let (changed, count) =
+            change(language, &source).with_context(|| path.display().to_string())?;
         if count > 0 {
             fs::write(&path, changed)
                 .with_context(|| format!("cannot write {}", path.display()))?;
@@ -92,12 +97,13 @@ fn rewrite(
 
 // Replaces from the end of the source, so that the ranges of the earlier tests stay correct.
 fn replace_bodies(
+    language: Language,
     source: &str,
     mut new_body: impl FnMut(&Test, &str) -> Result<Option<String>>,
 ) -> Result<(String, usize)> {
     let mut changed = source.to_string();
     let mut count = 0;
-    for test in rust::find_tests(source)?.iter().rev() {
+    for test in language.find_tests(source)?.iter().rev() {
         if let Some(body) = new_body(test, &source[test.body.clone()])? {
             changed.replace_range(test.body.clone(), &body);
             count += 1;
@@ -110,10 +116,23 @@ fn replace_bodies(
 mod tests {
     use super::*;
 
-    const FIXTURES: [&str; 2] = [
-        include_str!("../tests/fixtures/rust/src/lib.rs"),
-        include_str!("../tests/fixtures/rust/tests/integration.rs"),
+    const FIXTURES: [(Language, &str); 4] = [
+        (
+            Language::Rust,
+            include_str!("../tests/fixtures/rust/src/lib.rs"),
+        ),
+        (
+            Language::Rust,
+            include_str!("../tests/fixtures/rust/tests/integration.rs"),
+        ),
+        (
+            Language::Python,
+            include_str!("../tests/fixtures/python/tests/test_calc.py"),
+        ),
+        (Language::Python, PYTHON_CASES),
     ];
+
+    const PYTHON_CASES: &str = "async def test_async():\n    \"\"\"Docstring.\"\"\"\n    await f()\n\n@mark\nasync def test_decorated(): pass\n\nclass TestA:\n\tdef test_tabs(self):\n\t\t# Comment.\n\t\tassert x\n\t\t# Trailing comment.\n\n\tdef test_one_line(self): assert y  # Comment.\n";
 
     fn key_path(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/keys/{name}.key"))
@@ -138,17 +157,19 @@ mod tests {
     fn decrypt_after_encrypt_gives_the_same_bytes() {
         let (dir, recipient) = alice_project("round-trip");
         let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
-        for source in FIXTURES {
-            let (encrypted, count) = encrypt_source(source, &recipient, 1, Some("note")).unwrap();
-            let tests = rust::find_tests(&encrypted).unwrap();
+        for (language, source) in FIXTURES {
+            let (encrypted, count) =
+                encrypt_source(language, source, &recipient, 1, Some("note")).unwrap();
+            let tests = language.find_tests(&encrypted).unwrap();
             assert_eq!(count, tests.len());
             assert!(
                 tests
                     .iter()
-                    .all(|t| rust::is_encrypted(t, &encrypted[t.body.clone()]))
+                    .all(|t| language.is_encrypted(t, &encrypted[t.body.clone()]))
             );
 
-            let (decrypted, _) = decrypt_source(&encrypted, |_| Ok(identity.clone())).unwrap();
+            let (decrypted, _) =
+                decrypt_source(language, &encrypted, |_| Ok(identity.clone())).unwrap();
             assert_eq!(decrypted, source);
         }
     }
@@ -156,17 +177,20 @@ mod tests {
     #[test]
     fn encrypt_does_not_change_encrypted_source() {
         let (_, recipient) = alice_project("encrypt-twice");
-        let (encrypted, _) = encrypt_source(FIXTURES[0], &recipient, 1, None).unwrap();
-        let (again, count) = encrypt_source(&encrypted, &recipient, 1, None).unwrap();
-        assert_eq!(count, 0);
-        assert_eq!(again, encrypted);
+        for (language, source) in FIXTURES {
+            let (encrypted, _) = encrypt_source(language, source, &recipient, 1, None).unwrap();
+            let (again, count) = encrypt_source(language, &encrypted, &recipient, 1, None).unwrap();
+            assert_eq!(count, 0);
+            assert_eq!(again, encrypted);
+        }
     }
 
     #[test]
     fn non_maintainer_cannot_decrypt() {
         let (dir, recipient) = alice_project("bob");
-        let (encrypted, _) = encrypt_source(FIXTURES[0], &recipient, 1, None).unwrap();
-        let result = decrypt_source(&encrypted, |epoch| {
+        let (language, source) = FIXTURES[0];
+        let (encrypted, _) = encrypt_source(language, source, &recipient, 1, None).unwrap();
+        let result = decrypt_source(language, &encrypted, |epoch| {
             keys::unlock(&dir, epoch, &key_path("bob"))
         });
         assert!(result.is_err());
@@ -175,6 +199,9 @@ mod tests {
     #[test]
     fn syntax_error_gives_an_error() {
         let (_, recipient) = alice_project("syntax");
-        assert!(encrypt_source("#[test]\nfn a() {", &recipient, 1, None).is_err());
+        let rust = encrypt_source(Language::Rust, "#[test]\nfn a() {", &recipient, 1, None);
+        assert!(rust.is_err());
+        let python = encrypt_source(Language::Python, "def test_a(:\n", &recipient, 1, None);
+        assert!(python.is_err());
     }
 }

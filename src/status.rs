@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use crate::{files, lang::rust};
+use crate::{files, lang::Language};
 
 /// Gives one line for each plain test and a summary, and the number of plain tests.
 pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
@@ -13,10 +13,13 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
     let mut plain = 0;
     let mut total = 0;
     for (path, source) in files {
-        let tests = rust::find_tests(source).with_context(|| path.display().to_string())?;
+        let language = Language::of(path)?;
+        let tests = language
+            .find_tests(source)
+            .with_context(|| path.display().to_string())?;
         total += tests.len();
         for test in tests {
-            if !rust::is_encrypted(&test, &source[test.body.clone()]) {
+            if !language.is_encrypted(&test, &source[test.body.clone()]) {
                 text += &format!("{}: {}\n", path.display(), test.name);
                 plain += 1;
             }

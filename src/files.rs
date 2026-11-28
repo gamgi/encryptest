@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-/// Gives the files, and the `*.rs` files in each directory, recursively.
+/// Gives the files, and the `*.rs` and `*.py` files in each directory, recursively.
 pub fn find(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for path in paths {
@@ -30,7 +30,10 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
             if !name.starts_with('.') && name != "target" {
                 collect(&entry, files)?;
             }
-        } else if entry.extension().is_some_and(|ext| ext == "rs") {
+        } else if entry
+            .extension()
+            .is_some_and(|ext| ext == "rs" || ext == "py")
+        {
             files.push(entry);
         }
     }
@@ -45,7 +48,7 @@ mod tests {
     fn skips_hidden_and_target_directories() {
         let dir = crate::paths::temp("files");
         fs::remove_dir_all(&dir).ok();
-        for file in ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.rs"] {
+        for file in ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.py"] {
             let path = dir.join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "").unwrap();
@@ -53,7 +56,7 @@ mod tests {
         let given = [dir.clone(), dir.join("a/c.txt")];
         assert_eq!(
             find(&given).unwrap(),
-            [dir.join("a/b.rs"), dir.join("f.rs"), dir.join("a/c.txt")]
+            [dir.join("a/b.rs"), dir.join("f.py"), dir.join("a/c.txt")]
         );
     }
 }

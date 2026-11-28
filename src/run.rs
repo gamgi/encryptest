@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use signal_hook::consts::SIGINT;
 
-use crate::{crypt, files, keys, paths};
+use crate::{crypt, files, keys, lang::Language, paths};
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
@@ -22,7 +22,7 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
     let signal = signal_hook::flag::register(SIGINT, interrupted.clone())?;
     let result = with_changed_files(
         Path::new("."),
-        |source| crypt::decrypt_source(source, &mut project_keys),
+        |language, source| crypt::decrypt_source(language, source, &mut project_keys),
         || {
             if interrupted.load(Ordering::Relaxed) {
                 bail!("interrupted");
@@ -43,7 +43,7 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
 /// Saves and changes each file that `change` changes, calls `f`, and then writes the saved files back.
 fn with_changed_files<T>(
     project_dir: &Path,
-    mut change: impl FnMut(&str) -> Result<(String, usize)>,
+    mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
     f: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
     let backup_dir = create_backup_dir(project_dir)?;
@@ -81,12 +81,14 @@ fn change_files(
     project_dir: &Path,
     backup_dir: &Path,
     saved: &mut Vec<PathBuf>,
-    change: &mut impl FnMut(&str) -> Result<(String, usize)>,
+    change: &mut impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
     for path in files::find(&[project_dir.to_path_buf()])? {
+        let language = Language::of(&path)?;
         let source =
             fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
-        let (changed, count) = change(&source).with_context(|| path.display().to_string())?;
+        let (changed, count) =
+            change(language, &source).with_context(|| path.display().to_string())?;
         if count == 0 {
             continue;
         }
@@ -116,7 +118,7 @@ mod tests {
         dir
     }
 
-    fn reveal(source: &str) -> Result<(String, usize)> {
+    fn reveal(_: Language, source: &str) -> Result<(String, usize)> {
         if source.contains("bad") {
             bail!("cannot decrypt");
         }

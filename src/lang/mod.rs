@@ -1,8 +1,56 @@
+pub mod python;
 pub mod rust;
 
-use std::ops::Range;
+use std::{ops::Range, path::Path};
+
+use anyhow::{Result, bail};
 
 const MARKER: &str = "encrv";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Language {
+    Rust,
+    Python,
+}
+
+impl Language {
+    /// Gives the language from the file extension.
+    pub fn of(path: &Path) -> Result<Language> {
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("rs") => Ok(Language::Rust),
+            Some("py") => Ok(Language::Python),
+            _ => bail!("unknown language: {}", path.display()),
+        }
+    }
+
+    pub fn find_tests(self, source: &str) -> Result<Vec<Test>> {
+        match self {
+            Language::Rust => rust::find_tests(source),
+            Language::Python => python::find_tests(source),
+        }
+    }
+
+    pub fn is_encrypted(self, test: &Test, body: &str) -> bool {
+        match self {
+            Language::Rust => rust::is_encrypted(test, body),
+            Language::Python => python::is_encrypted(test, body),
+        }
+    }
+
+    pub fn render_body(self, test: &Test, envelope: &str) -> String {
+        match self {
+            Language::Rust => rust::render_body(test, envelope),
+            Language::Python => python::render_body(test, envelope),
+        }
+    }
+
+    pub fn extract_envelope(self, test: &Test, body: &str) -> Option<String> {
+        match self {
+            Language::Rust => rust::extract_envelope(test, body),
+            Language::Python => python::extract_envelope(test, body),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Test {
@@ -39,6 +87,13 @@ mod tests {
         );
         assert_eq!(envelope(" not encrypted "), None);
         assert_eq!(envelope(""), None);
+    }
+
+    #[test]
+    fn language_of_extension() {
+        assert_eq!(Language::of(Path::new("a/b.rs")).unwrap(), Language::Rust);
+        assert_eq!(Language::of(Path::new("b.py")).unwrap(), Language::Python);
+        assert!(Language::of(Path::new("c.txt")).is_err());
     }
 
     #[test]

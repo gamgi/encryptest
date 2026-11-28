@@ -21,14 +21,16 @@ src/
     init.rs       # encr init.
     utils.rs      # Shared helpers
   lang/
-    mod.rs        # The Test type, the envelope in a comment, indentation.
+    mod.rs        # The Test type, the language of a file, the envelope in a comment, indentation.
     rust.rs       # Tree-sitter grammar, finds the tests, writes and reads the encrypted body.
+    python.rs     # The same as rust.rs, for Python.
 tests/
   fixtures/rust/  # A Rust crate for snapshot tests and end-to-end tests.
+  fixtures/python/ # A Python project for snapshot tests and end-to-end tests.
   fixtures/keys/  # Test keys only. See "Test keys".
   cli.rs          # The trycmd harness for the encr binary.
   cli/            # One <name>.toml file for each case.
-  run.rs          # End-to-end tests for encr run on a copy of the fixture crate.
+  run.rs          # End-to-end tests for encr run on a copy of each fixture project.
 ```
 
 ## CLI

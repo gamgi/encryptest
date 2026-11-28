@@ -9,9 +9,11 @@ At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status` and `encr run` are available.
 - Encryptest operates only on Unix, for example Linux and macOS.
-- Encryptest finds only Rust files (`*.rs`).
+- Encryptest finds only Rust files (`*.rs`) and Python files (`*.py`).
   It does not examine hidden directories and `target` directories.
 - In Rust files, encryptest finds only the functions with the `#[test]` attribute.
+- In Python files, encryptest finds only the test functions that pytest finds by default.
+  These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `encrypt.note` and `[maintainers]`.
   It ignores the other settings.
 - The personal key must be an age identity file or an SSH key without a passphrase.
