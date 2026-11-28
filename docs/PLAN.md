@@ -1,6 +1,7 @@
 # Plan
 
 This file gives the increments from the first working version to release 0.2 and hardened mode.
+The section "Later" gives the items that do not have an increment yet.
 `README.md` gives the features, and `docs/design.md` gives the design.
 `docs/TODO.md` gives the tasks of the current increment.
 
@@ -93,10 +94,13 @@ Scope:
 - `encr keygen`.
 - The guards for `CI` and `GITHUB_EVENT_NAME`.
 - An error if `encryptest.toml` contains a security setting.
+- `encr keys rotate`.
+  See "Rotation" and "Integrity" in `docs/design.md`.
 
 Exit criteria:
 
 - A sample repository runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
+- After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
 ## Increment 5: First public release
 
@@ -106,6 +110,9 @@ Scope:
 
 - `encr encrypt` and `encr decrypt` restore the exact bytes of the original file.
 - The error messages tell the user what to do.
+- SSH personal keys with a passphrase.
+  The commands ask for the passphrase on the terminal.
+  `ENCRYPTEST_IDENTITY` and `-i` operate as before.
 - `README.md` and `docs/design.md` agree with the behavior of the tool.
 - The feature checklist in `README.md` is correct.
 - `README.md` tells the user that hardened mode is not available yet.
@@ -119,6 +126,7 @@ Scope:
 Exit criteria:
 
 - A person who did not write the tool can follow `README.md` and encrypt the tests of a new project.
+- A maintainer with an `ssh-ed25519` key that has a passphrase can run `encr decrypt` and `encr run`.
 
 ## Increment 6: Maintainer convenience
 
@@ -153,3 +161,11 @@ Exit criteria:
 
 - A test with malicious code under test cannot write the plaintext to the output, to the disk outside the sandbox or to the network.
 - The `pull_request_target` workflow in `README.md` works in a sample repository.
+
+## Later
+
+These items are not planned for release 0.2.
+They do not have an increment yet.
+
+- The settings `encrypt.parts` (encryption of the test names), `encrypt.style` and `encrypt.license` (SPDX snippet tags).
+- More languages: JavaScript and TypeScript, and then other common languages.
