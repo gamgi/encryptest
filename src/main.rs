@@ -1,8 +1,10 @@
 mod cli;
 #[allow(dead_code)]
 mod config;
+mod crypt;
 #[allow(dead_code)]
 mod envelope;
+mod files;
 #[allow(dead_code)]
 mod keys;
 #[allow(dead_code)]
@@ -29,8 +31,10 @@ fn main() -> Result<()> {
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
             Command::Init { name, keys } => cli::init::init(name.as_deref(), &keys),
-            Command::Encrypt { .. } => Err(anyhow!("not implemented")),
-            Command::Decrypt { .. } => Err(anyhow!("not implemented")),
+            Command::Encrypt { paths } => crypt::encrypt(&paths),
+            Command::Decrypt { paths, identity } => {
+                crypt::decrypt(&paths, identity.path.as_deref())
+            }
             Command::Status { .. } => Err(anyhow!("not implemented")),
             Command::Run { .. } => Err(anyhow!("not implemented")),
         };

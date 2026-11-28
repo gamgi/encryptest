@@ -20,7 +20,7 @@ Remove the completed tasks when the increment is complete.
   Check: A unit test encrypts and decrypts a body, and gets the same bytes.
 - [x] Find the test functions and their bodies in Rust files.
   Check: Snapshot tests on the fixture files.
-- [ ] Implement `encr encrypt <path>...` and `encr decrypt <path>...`.
+- [x] Implement `encr encrypt <path>...` and `encr decrypt <path>...`.
   Check: `encr decrypt` after `encr encrypt` gives the same bytes as the original file.
 - [ ] Implement `encr status` and `encr status --check`.
   Check: `--check` stops with an error if a test is not encrypted.
