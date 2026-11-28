@@ -20,7 +20,11 @@ fn main() -> Result<()> {
 
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
-            Command::Init { .. } => Err(anyhow!("not implemented")), /* config::init(&name, &keys) */
+            Command::Init { .. } => Err(anyhow!("not implemented")),
+            Command::Encrypt { .. } => Err(anyhow!("not implemented")),
+            Command::Decrypt { .. } => Err(anyhow!("not implemented")),
+            Command::Status { .. } => Err(anyhow!("not implemented")),
+            Command::Run { .. } => Err(anyhow!("not implemented")),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),

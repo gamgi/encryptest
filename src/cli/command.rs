@@ -29,6 +29,57 @@ pub enum Command {
         #[command(flatten)]
         keys: KeySource,
     },
+
+    /// Encrypt the tests in the files
+    Encrypt {
+        /// The files or directories
+        #[arg(required = true, value_name = "path")]
+        paths: Vec<PathBuf>,
+    },
+
+    /// Decrypt the tests in the files
+    Decrypt {
+        /// The files or directories
+        #[arg(required = true, value_name = "path")]
+        paths: Vec<PathBuf>,
+
+        #[command(flatten)]
+        identity: Identity,
+    },
+
+    /// Show the encryption status of the tests
+    Status {
+        /// Stop with an error if a test is not encrypted
+        #[arg(long)]
+        check: bool,
+    },
+
+    /// Decrypt the tests, run the command and restore the files
+    Run {
+        /// Run without a sandbox [default]
+        #[arg(long)]
+        trusted: bool,
+
+        #[command(flatten)]
+        identity: Identity,
+
+        /// The test command
+        #[arg(last = true, required = true, value_name = "cmd")]
+        cmd: Vec<String>,
+    },
+}
+
+/// The private personal key
+#[derive(Clone, Debug, Args)]
+pub struct Identity {
+    /// Use the personal key in <path>
+    #[arg(
+        short = 'i',
+        long = "identity",
+        env = "ENCRYPTEST_IDENTITY",
+        value_name = "path"
+    )]
+    pub path: Option<PathBuf>,
 }
 
 /// The public keys of a maintainer
