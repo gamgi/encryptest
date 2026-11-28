@@ -26,8 +26,6 @@ tests/
   cli/                     # One <name>.toml file for each case.
 ```
 
-An envelope is the encrypted block: the marker line and the payload.
-
 ## CLI
 
 `src/cli/command.rs` declares all arguments with the derive API of clap.

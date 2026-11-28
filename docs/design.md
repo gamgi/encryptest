@@ -16,6 +16,7 @@ extend-exclude = ["third_party", "examples/**/test_*.py"]
 respect-gitignore = true
 
 [encrypt]                      # Optional. See "Encryption".
+parts = ["body"]               # The parts of each test to encrypt: "body" and "name". The default is ["body"].
 style = "block"                # The comment style of the encrypted block. The default is "block".
 note = "see README.md"         # Text to add after the marker.
 license = "LicenseRef-Tests"   # The SPDX license expression of the encrypted tests.
@@ -29,6 +30,12 @@ ci    = ["age1..."]
 ## Encryption
 
 `encr encrypt` replaces the body of each test with an encrypted block.
+The encrypted block is the envelope: the marker line and the payload.
+To also encrypt the test names, add `"name"` to `encrypt.parts`.
+
+To keep a test in plain text, put the comment `encr-exclude` on the line before the test and its attributes or decorators.
+`encr status --check` does not report this test.
+To keep all the tests of a file in plain text, use `files.extend-exclude`.
 
 The marker has the form `encrv<format version>e<epoch>`, for example `encrv0.1e3`.
 The epoch tells encryptest which project key to use for decryption.
