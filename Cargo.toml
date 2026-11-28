@@ -14,16 +14,20 @@ name = "encr"
 path = "src/main.rs"
 
 [dependencies]
-age = { version = "0.12.1", features = ["armor"] }
+age = { version = "0.12.1", features = ["armor", "ssh"] }
 anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
+ignore = "0.4.35"
 serde = { version = "1.0.229", features = ["derive"] }
 shlex = "2.0.1"
 signal-hook = "0.4.6"
 toml = "1.2.3"
+toml_edit = "0.25.21"
 tree-sitter = "0.27.2"
+tree-sitter-python = "0.25.0"
 tree-sitter-rust = "0.24.2"
+ureq = "3.5.2"
 
 [dev-dependencies]
 indoc = "2.0.8"
