@@ -11,6 +11,17 @@ name = "encr"
 path = "src/main.rs"
 
 [dependencies]
+age = { version = "0.12.1", features = ["armor"] }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
 shlex = "2.0.1"
+signal-hook = "0.4.6"
+toml = "1.2.3"
+tree-sitter = "0.27.2"
+tree-sitter-rust = "0.24.2"
+
+[dev-dependencies]
+indoc = "2.0.8"
+insta = "1.49.0"
+trycmd = "1.2.1"
