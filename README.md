@@ -160,10 +160,10 @@ General:
 - [ ] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
 
 Keys and encryption:
-- [ ] Encryption and decryption using project age key
-- [ ] Decrypting tests for editing (`encr decrypt`)
+- [x] Encryption and decryption using project age key
+- [x] Decrypting tests for editing (`encr decrypt`)
 - [ ] Restoring files after SIGKILL (on the next `encr` command)
-- [ ] Checking encryption status
+- [x] Checking encryption status
 - [ ] Configurable comment style for encrypted tests
 - [ ] SPDX license for encrypted tests
 - [ ] Support for adding maintainer with public key (`--key`)
