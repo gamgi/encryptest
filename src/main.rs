@@ -9,6 +9,7 @@ mod files;
 mod keys;
 #[allow(dead_code)]
 mod lang;
+mod status;
 
 use anyhow::{Result, anyhow};
 use clap::{CommandFactory, Parser};
@@ -35,7 +36,7 @@ fn main() -> Result<()> {
             Command::Decrypt { paths, identity } => {
                 crypt::decrypt(&paths, identity.path.as_deref())
             }
-            Command::Status { .. } => Err(anyhow!("not implemented")),
+            Command::Status { check } => status::status(check),
             Command::Run { .. } => Err(anyhow!("not implemented")),
         };
         match result {

@@ -22,7 +22,7 @@ Remove the completed tasks when the increment is complete.
   Check: Snapshot tests on the fixture files.
 - [x] Implement `encr encrypt <path>...` and `encr decrypt <path>...`.
   Check: `encr decrypt` after `encr encrypt` gives the same bytes as the original file.
-- [ ] Implement `encr status` and `encr status --check`.
+- [x] Implement `encr status` and `encr status --check`.
   Check: `--check` stops with an error if a test is not encrypted.
 - [ ] Implement `encr run --trusted -- <cmd>` with backup and restoration.
   Check: After `encr run -- cargo test`, `git status` shows no changes.

@@ -1,0 +1,94 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail};
+
+use crate::{files, lang::rust};
+
+/// Gives one line for each plain test and a summary, and the number of plain tests.
+pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
+    let mut text = String::new();
+    let mut plain = 0;
+    let mut total = 0;
+    for (path, source) in files {
+        let tests = rust::find_tests(source).with_context(|| path.display().to_string())?;
+        total += tests.len();
+        for test in tests {
+            if !rust::is_encrypted(&source[test.body]) {
+                text += &format!("{}: {}\n", path.display(), test.name);
+                plain += 1;
+            }
+        }
+    }
+    text += &format!("{plain} of {total} tests are not encrypted\n");
+    Ok((text, plain))
+}
+
+pub fn status(check: bool) -> Result<()> {
+    let files = files::find(&[PathBuf::from(".")])?
+        .into_iter()
+        .map(|path| {
+            let source = fs::read_to_string(&path)
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            let path = path
+                .strip_prefix(".")
+                .map(Path::to_path_buf)
+                .unwrap_or(path);
+            Ok((path, source))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let (text, plain) = report(&files)?;
+    print!("{text}");
+    if check && plain > 0 {
+        bail!("not all tests are encrypted");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use indoc::indoc;
+
+    #[test]
+    fn reports_plain_tests() {
+        let files = [
+            (
+                PathBuf::from("tests/encrypted.rs"),
+                include_str!("../tests/fixtures/rust/encrypted.rs").to_string(),
+            ),
+            (
+                PathBuf::from("src/lib.rs"),
+                "#[test]\nfn plain() { assert!(true); }\nfn helper() {}\n".to_string(),
+            ),
+        ];
+        let (text, plain) = report(&files).unwrap();
+        assert_eq!(plain, 4);
+        assert_eq!(
+            text,
+            indoc! {"
+                tests/encrypted.rs: comment_without_marker
+                tests/encrypted.rs: marker_and_code
+                tests/encrypted.rs: two_comments
+                src/lib.rs: plain
+                4 of 6 tests are not encrypted
+            "}
+        );
+    }
+
+    #[test]
+    fn reports_no_plain_tests() {
+        assert_eq!(
+            report(&[]).unwrap(),
+            ("0 of 0 tests are not encrypted\n".to_string(), 0)
+        );
+    }
+
+    #[test]
+    fn syntax_error_names_the_file() {
+        let files = [(PathBuf::from("bad.rs"), "#[test]\nfn a() {".to_string())];
+        assert_eq!(report(&files).unwrap_err().to_string(), "bad.rs");
+    }
+}

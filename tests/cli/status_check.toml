@@ -1,0 +1,11 @@
+bin.name = "encr"
+args = ["status", "--check"]
+fs.sandbox = true
+status.code = 1
+stdout = '''
+src/lib.rs: plain
+1 of 2 tests are not encrypted
+'''
+stderr = '''
+Error: not all tests are encrypted
+'''
