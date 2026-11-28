@@ -1,13 +1,9 @@
 mod cli;
-#[allow(dead_code)]
 mod config;
 mod crypt;
-#[allow(dead_code)]
 mod envelope;
 mod files;
-#[allow(dead_code)]
 mod keys;
-#[allow(dead_code)]
 mod lang;
 mod run;
 mod status;
