@@ -1,0 +1,37 @@
+---
+source: src/lang/rust.rs
+expression: "describe(include_str!(\"../../tests/fixtures/rust/encrypted.rs\"))"
+---
+encrypted_with_note (encrypted, indent "")
+
+    /* encrv0.1e3 - see README.md
+    YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
+    ZmFrZSBwYXlsb2Fk
+    */
+
+---
+encrypted_without_note (encrypted, indent "    ")
+
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+    
+---
+comment_without_marker (plain, indent "    ")
+
+        /* not encrypted */
+    
+---
+marker_and_code (plain, indent "    ")
+
+        /* encrv0.1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        assert!(true);
+    
+---
+two_comments (plain, indent "    ")
+
+        /* encrv0.1e1 */ /* ZmFrZSBwYXlsb2Fk */
+    
+---

@@ -1,6 +1,8 @@
 mod cli;
 #[allow(dead_code)]
 mod config;
+#[allow(dead_code)]
+mod lang;
 
 use anyhow::{Result, anyhow};
 use clap::{CommandFactory, Parser};

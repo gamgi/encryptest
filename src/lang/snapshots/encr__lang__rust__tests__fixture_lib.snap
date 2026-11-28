@@ -1,0 +1,40 @@
+---
+source: src/lang/rust.rs
+expression: "describe(include_str!(\"../../tests/fixtures/rust/src/lib.rs\"))"
+---
+adds (plain, indent "    ")
+
+        assert_eq!(add(2, 2), 4);
+    
+---
+uses_helper (plain, indent "    ")
+
+        assert_eq!(helper(), 2);
+    
+---
+panics (plain, indent "    ")
+
+        panic!("expected");
+    
+---
+ignored (plain, indent "    ")
+
+        assert_eq!(add(0, 0), 1);
+    
+---
+nested_braces (plain, indent "    ")
+
+        let values = [1, 2, 3];
+        for value in values {
+            if value > 0 {
+                assert_eq!(closing_brace(), "}");
+            }
+        }
+    
+---
+one_line (plain, indent "    ")
+ assert!(true); 
+---
+empty (plain, indent "    ")
+
+---

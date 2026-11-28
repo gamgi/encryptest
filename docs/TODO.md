@@ -18,7 +18,7 @@ Remove the completed tasks when the increment is complete.
   Check: A `trycmd` case shows the new `encryptest.toml` and `.encryptest/keys/e1/`.
 - [ ] Encrypt and decrypt the envelope with the project key.
   Check: A unit test encrypts and decrypts a body, and gets the same bytes.
-- [ ] Find the test functions and their bodies in Rust files.
+- [x] Find the test functions and their bodies in Rust files.
   Check: Snapshot tests on the fixture files.
 - [ ] Implement `encr encrypt <path>...` and `encr decrypt <path>...`.
   Check: `encr decrypt` after `encr encrypt` gives the same bytes as the original file.
