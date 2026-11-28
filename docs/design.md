@@ -14,7 +14,7 @@ At this time, these limitations apply:
 - In Rust files, encryptest finds only the functions with the `#[test]` attribute.
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `encrypt.note` and `[maintainers]`.
   It ignores the other settings.
-- `encr init` accepts only `--key`, and each key must be an age key (`age1...`).
+- In `encr init`, each key must be an age key (`age1...`).
 - The personal key must be in an age identity file.
   The commands do not use SSH keys (step 4 in "Personal key").
 - `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").

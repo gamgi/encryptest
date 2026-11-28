@@ -1,0 +1,3 @@
+bin.name = "encr"
+args = ["init", "--name", "alice", "--key-file", "keys.txt"]
+fs.sandbox = true
