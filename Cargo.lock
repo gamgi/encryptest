@@ -655,6 +655,7 @@ dependencies = [
  "ignore",
  "indoc",
  "insta",
+ "libc",
  "serde",
  "shlex 2.0.1",
  "signal-hook",
