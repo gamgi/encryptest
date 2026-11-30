@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const ALICE: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
@@ -161,4 +161,61 @@ fn ctrl_c_restores_the_files() {
     assert_eq!(status.code(), Some(128 + 2), "{:?}", status.signal());
     assert_eq!(read_files(&RUST, &dir), encrypted);
     assert!(!dir.join(".encryptest/backup").exists());
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// Sends the signal only to encr, and not to the command that encr runs.
+fn signal_restores_the_files(name: &str, signal: &str, number: i32) {
+    let (dir, encrypted) = encrypted_fixture(&RUST, name);
+    git(&dir, &["init", "--quiet"]);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "encrypted"]);
+    let start = Instant::now();
+    let mut child = encr(&dir)
+        .arg("run")
+        .arg("-i")
+        .arg(alice_key())
+        .args(["--", "sleep", "10"])
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    while read_files(&RUST, &dir) == encrypted {
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(200));
+    let pid = child.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args([signal, &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(128 + number), "{:?}", status.signal());
+    assert!(start.elapsed() < Duration::from_secs(10));
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+    assert_eq!(git(&dir, &["status", "--porcelain"]), "");
+    assert!(!dir.join(".git/encryptest/backup").exists());
+}
+
+#[test]
+fn sigterm_restores_the_files() {
+    signal_restores_the_files("sigterm", "-TERM", 15);
+}
+
+#[test]
+fn sighup_restores_the_files() {
+    signal_restores_the_files("sighup", "-HUP", 1);
 }

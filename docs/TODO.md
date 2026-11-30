@@ -7,7 +7,7 @@ Remove the completed tasks when the increment is complete.
 
 ## Increment 3
 
-- [ ] Restore the files after SIGTERM and SIGHUP.
+- [x] Restore the files after SIGTERM and SIGHUP.
   Check: Tests stop `encr run` with SIGTERM and with SIGHUP in a git repository.
   After each signal, `git status` shows no changes.
 - [ ] Restore the files after SIGKILL on the next `encr` command.

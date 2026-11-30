@@ -2,15 +2,17 @@ use std::{
     fs,
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, Command},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
+    thread,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
-use signal_hook::consts::SIGINT;
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::{
     config::{self, Files},
@@ -22,29 +24,51 @@ use crate::{
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
     let mut project_keys = crypt::project_keys(keys::identity_path(identity_path)?);
-    // On Ctrl-C, the terminal also sends SIGINT to the command. Encr continues, so that it restores the files.
-    let interrupted = Arc::new(AtomicBool::new(false));
-    let signal = signal_hook::flag::register(SIGINT, interrupted.clone())?;
+    // Encr continues after these signals, so that it restores the files.
+    let received = Arc::new(AtomicUsize::new(0));
+    let handlers = [SIGINT, SIGTERM, SIGHUP]
+        .into_iter()
+        .map(|signal| signal_hook::flag::register_usize(signal, received.clone(), signal as usize))
+        .collect::<Result<Vec<_>, _>>()?;
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let result = with_changed_files(
         Path::new("."),
         &config.files.unwrap_or_default(),
         |language, source| crypt::decrypt_source(language, source, &mut project_keys),
         || {
-            if interrupted.load(Ordering::Relaxed) {
+            if received.load(Ordering::Relaxed) != 0 {
                 bail!("interrupted");
             }
-            let status = Command::new(&cmd[0])
+            let mut child = Command::new(&cmd[0])
                 .args(&cmd[1..])
-                .status()
+                .spawn()
                 .with_context(|| format!("cannot run {}", cmd[0]))?;
-            Ok(status
-                .code()
-                .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)))
+            wait(&mut child, &received)
         },
     );
-    signal_hook::low_level::unregister(signal);
+    for handler in handlers {
+        signal_hook::low_level::unregister(handler);
+    }
     result
+}
+
+/// Waits for the child, sends it the first SIGTERM or SIGHUP that encr receives, and gives its exit code.
+pub fn wait(child: &mut Child, received: &AtomicUsize) -> Result<i32> {
+    // Do not send SIGINT: on Ctrl-C, the terminal sends SIGINT to the child also.
+    let mut forwarded = false;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status
+                .code()
+                .unwrap_or_else(|| 128 + status.signal().unwrap_or(0)));
+        }
+        let signal = received.load(Ordering::Relaxed) as i32;
+        if !forwarded && (signal == SIGTERM || signal == SIGHUP) {
+            unsafe { libc::kill(child.id() as libc::pid_t, signal) };
+            forwarded = true;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Saves and changes each file that `change` changes, calls `f`, and then writes the saved files back.
