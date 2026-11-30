@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(name = "encr", version)]
@@ -68,6 +68,26 @@ pub enum Command {
         cmd: Vec<String>,
     },
 
+    /// Decrypt the tests with ENCRYPTEST_KEY, run the command, restore the files and show only a summary
+    Ci {
+        /// Run without a sandbox
+        #[arg(long)]
+        trusted: bool,
+
+        /// The summary
+        #[arg(
+            long,
+            env = "ENCRYPTEST_OUTPUT",
+            value_name = "mode",
+            default_value = "aggregated"
+        )]
+        output: Output,
+
+        /// The test command
+        #[arg(last = true, required = true, value_name = "cmd")]
+        cmd: Vec<String>,
+    },
+
     /// Add or remove maintainers
     Maintainer {
         #[command(subcommand)]
@@ -108,6 +128,14 @@ pub enum KeysCommand {
         #[command(flatten)]
         identity: Identity,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum Output {
+    /// The result and the test counts
+    Aggregated,
+    /// Only the result
+    Result,
 }
 
 /// The private personal key

@@ -15,11 +15,13 @@ Remove the completed tasks when the increment is complete.
   A unit test shows that a command does not restore the files of an `encr run` that continues to run.
 - [x] Find the result and the test counts in the output of `cargo test` and `pytest`.
   Check: Unit tests for each output format, for two summaries and for a count that is too large.
-- [ ] Implement `encr ci --trusted` with `ENCRYPTEST_KEY` and the output modes `aggregated` and `result`.
+- [x] Implement `encr ci --trusted` with `ENCRYPTEST_KEY` and the output modes `aggregated` and `result`.
   Check: On the Rust and Python fixture projects, the output of `encr ci --trusted` does not contain the plaintext of a test body.
   The test counts are correct.
   A test command that writes two summaries gives `unknown result`.
 
 ## Open questions
 
-None.
+- A parametrized pytest test gives more passed tests than decrypted tests.
+  Thus, `encr ci` gives `unknown result` for a project with parametrized tests.
+  Which limit must replace the number of decrypted tests?

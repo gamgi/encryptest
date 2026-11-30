@@ -59,21 +59,23 @@ pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
 pub fn decrypt(paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let settings = config.files.unwrap_or_default();
-    let mut project_keys = project_keys(keys::identity_path(identity_path)?);
+    let identity_path = keys::identity_path(identity_path)?;
+    let mut project_keys =
+        project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
     rewrite(paths, &settings, "decrypted", |language, source| {
         decrypt_source(language, source, &mut project_keys)
     })
 }
 
 /// Gives a function that unlocks the project key of each epoch only one time.
-pub fn project_keys(identity_path: PathBuf) -> impl FnMut(u32) -> Result<x25519::Identity> {
+pub fn project_keys(
+    mut unlock: impl FnMut(u32) -> Result<x25519::Identity>,
+) -> impl FnMut(u32) -> Result<x25519::Identity> {
     let mut project_keys = BTreeMap::new();
     move |epoch| {
         let key = match project_keys.entry(epoch) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
-                entry.insert(keys::unlock(Path::new("."), epoch, &identity_path)?)
-            }
+            Entry::Vacant(entry) => entry.insert(unlock(epoch)?),
         };
         Ok(key.clone())
     }

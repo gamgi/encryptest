@@ -1,73 +1,14 @@
+mod common;
+
 use std::{
-    fs,
     os::unix::process::{CommandExt, ExitStatusExt},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
-const ALICE: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
-const PYTEST: [&str; 6] = ["uv", "run", "--no-project", "--with", "pytest", "pytest"];
-
-struct Fixture {
-    dir: &'static str,
-    files: &'static [&'static str],
-}
-
-const RUST: Fixture = Fixture {
-    dir: "rust",
-    files: &["Cargo.toml", "src/lib.rs", "tests/integration.rs"],
-};
-
-const PYTHON: Fixture = Fixture {
-    dir: "python",
-    files: &["pyproject.toml", "calc.py", "tests/test_calc.py"],
-};
-
-fn alice_key() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys/alice.key")
-}
-
-fn encr(dir: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_encr"));
-    command.current_dir(dir);
-    command
-}
-
-/// Copies the fixture project, encrypts it for alice and gives the bytes of the files.
-fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>>) {
-    let dir = std::env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
-    fs::remove_dir_all(&dir).ok();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(fixture.dir);
-    for file in fixture.files {
-        fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
-        fs::copy(source.join(file), dir.join(file)).unwrap();
-    }
-    let init = ["init", "--name", "alice", "--key", ALICE];
-    let (success, log) = run_captured(encr(&dir).args(init));
-    assert!(success, "{log}");
-    let (success, log) = run_captured(encr(&dir).args(["encrypt", "."]));
-    assert!(success, "{log}");
-    (dir.clone(), read_files(fixture, &dir))
-}
-
-/// Gives the success of the command and its stdout and stderr.
-fn run_captured(command: &mut Command) -> (bool, String) {
-    let output = command.output().unwrap();
-    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
-    (output.status.success(), log.into_owned())
-}
-
-fn read_files(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
-    fixture
-        .files
-        .iter()
-        .map(|file| fs::read(dir.join(file)).unwrap())
-        .collect()
-}
+use common::{PYTEST, PYTHON, RUST, alice_key, encr, encrypted_fixture, read_files, run_captured};
 
 #[test]
 fn run_cargo_test_restores_the_files() {

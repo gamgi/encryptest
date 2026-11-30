@@ -14,7 +14,7 @@ src/
   files.rs        # Finds the source files in the given paths, with the [files] settings.
   paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
-  run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
+  run.rs          # encr run and encr ci. Decrypts on disk, runs the command and restores the files.
   summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
   sync.rs         # encr keys sync. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/
@@ -35,7 +35,9 @@ tests/
   fixtures/keys/   # Test keys only. See "Test keys".
   cli.rs           # The trycmd harness for the encr binary.
   cli/             # One <name>.toml file for each case, and a <name>.in directory if the case needs files.
+  common/mod.rs    # The shared helpers of run.rs and ci.rs: copy and encrypt a fixture project, run encr.
   run.rs           # End-to-end tests for encr run on a copy of each fixture project.
+  ci.rs            # End-to-end tests for encr ci on a copy of each fixture project.
   maintainers.rs   # End-to-end tests for maintainers with different key types and for key rotation.
 ```
 
@@ -112,8 +114,8 @@ A `decrypt_*` case needs a personal key.
 `tests/cli.rs` runs each of these cases with `ENCRYPTEST_IDENTITY` set to a key in `tests/fixtures/keys/`.
 To add a `decrypt_*` case, add it and its key to the list in `tests/cli.rs`.
 
-`tests/run.rs` and `tests/maintainers.rs` run the `encr` binary on a copy of a fixture project.
-`tests/run.rs` runs the Python tests with `uv run --no-project --with pytest pytest`.
+`tests/run.rs`, `tests/ci.rs` and `tests/maintainers.rs` run the `encr` binary on a copy of a fixture project.
+`tests/run.rs` and `tests/ci.rs` run the Python tests with `uv run --no-project --with pytest pytest`.
 
 ## Dependencies
 

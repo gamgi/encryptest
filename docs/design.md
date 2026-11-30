@@ -7,7 +7,12 @@
 The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
-- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr maintainer` and `encr keys sync` are available.
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr maintainer` and `encr keys sync` are available.
+- `encr ci` operates only with `--trusted`.
+  Hardened mode is not available.
+- `encr ci` finds the result only in the output of `cargo test` and `pytest`.
+- If a test runs more than one time, for example a parametrized pytest test, the result of `encr ci` can be `unknown result`.
+  The reason is that the count of tests can be larger than the number of tests that encryptest decrypted.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
   A file in `files.extend-include` must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
@@ -159,7 +164,7 @@ Encryptest does not run the tests without the sandbox.
 ### Output
 
 `encr ci` does not show the output of the test command.
-It shows only a summary.
+It shows only a summary on stderr.
 The option `--output <mode>` or the environment variable `ENCRYPTEST_OUTPUT` sets the mode:
 
 - `aggregated` shows the result and the test counts.

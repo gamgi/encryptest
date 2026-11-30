@@ -8,7 +8,6 @@ mod lang;
 mod paths;
 mod run;
 mod status;
-#[allow(dead_code)]
 mod summary;
 mod sync;
 
@@ -45,6 +44,15 @@ fn main() -> Result<()> {
                     code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
                     code => std::process::exit(code),
                 }),
+            Command::Ci {
+                trusted,
+                output,
+                cmd,
+            } => run::ci(&cmd, trusted, output).and_then(|code| match code {
+                0 => Ok(()),
+                _ if cli.repl => Err(anyhow!("the tests did not pass")),
+                code => std::process::exit(code),
+            }),
             Command::Maintainer { command } => cli::maintainer::maintainer(&command),
             Command::Keys {
                 command: cli::command::KeysCommand::Sync { identity },

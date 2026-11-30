@@ -1,5 +1,7 @@
 use std::{
+    env,
     fs::{self, File, TryLockError},
+    io::{self, PipeWriter, Read},
     os::unix::process::ExitStatusExt,
     path::Path,
     process::{Child, Command},
@@ -11,20 +13,85 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context, Result, bail};
+use age::x25519;
+use anyhow::{Context, Result, anyhow, bail};
 use ignore::WalkBuilder;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::{
+    cli::command::Output,
     config::{self, Files},
     crypt, files, keys,
     lang::Language,
     paths,
+    summary::{self, Outcome},
 };
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
-    let mut project_keys = crypt::project_keys(keys::identity_path(identity_path)?);
+    let identity_path = keys::identity_path(identity_path)?;
+    let project_keys =
+        crypt::project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
+    with_decrypted_tests(project_keys, true, |_, received| {
+        wait(&mut spawn(cmd, None)?, received)
+    })
+}
+
+/// Decrypts the tests on disk with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
+pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
+    if !trusted {
+        bail!("hardened mode is not available yet: give --trusted");
+    }
+    let key = env::var("ENCRYPTEST_KEY").map_err(|_| anyhow!("ENCRYPTEST_KEY is not set"))?;
+    let identity = keys::parse_identity(&key).map_err(|e| anyhow!("ENCRYPTEST_KEY: {e}"))?;
+    let project_keys = crypt::project_keys(move |epoch| {
+        keys::unlock_with(Path::new("."), epoch, &identity, "ENCRYPTEST_KEY")
+    });
+    let summary = with_decrypted_tests(project_keys, false, |decrypted, received| {
+        eprintln!("decrypted {decrypted} tests");
+        let (mut reader, writer) = io::pipe()?;
+        let mut child = spawn(cmd, Some(writer))?;
+        // Read in a thread, so that a full pipe does not stop the command while encr waits for it.
+        let read = thread::spawn(move || {
+            let mut text = Vec::new();
+            reader.read_to_end(&mut text).map(|_| text)
+        });
+        let exit_code = wait(&mut child, received)?;
+        let text = read.join().expect("the read thread panicked")?;
+        Ok(summary::summarize(
+            &String::from_utf8_lossy(&text),
+            exit_code,
+            decrypted,
+        ))
+    })?;
+    match output {
+        Output::Aggregated => eprintln!("{}", summary.aggregated()),
+        Output::Result => eprintln!("{}", summary.result()),
+    }
+    Ok(match summary.outcome {
+        Outcome::Passed => 0,
+        _ => 1,
+    })
+}
+
+/// Starts the test command. With `output`, stdout and stderr of the command go to `output`.
+fn spawn(cmd: &[String], output: Option<PipeWriter>) -> Result<Child> {
+    let mut command = Command::new(&cmd[0]);
+    command.args(&cmd[1..]);
+    if let Some(output) = output {
+        command.stdout(output.try_clone()?).stderr(output);
+    }
+    command
+        .spawn()
+        .with_context(|| format!("cannot run {}", cmd[0]))
+}
+
+/// Decrypts the tests on disk, calls `f` with the number of decrypted tests and the received signal, and restores the files.
+fn with_decrypted_tests<T>(
+    mut project_keys: impl FnMut(u32) -> Result<x25519::Identity>,
+    show_files: bool,
+    f: impl FnOnce(usize, &AtomicUsize) -> Result<T>,
+) -> Result<T> {
     // Encr continues after these signals, so that it restores the files.
     let received = Arc::new(AtomicUsize::new(0));
     let handlers = [SIGINT, SIGTERM, SIGHUP]
@@ -35,16 +102,13 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
     let result = with_changed_files(
         Path::new("."),
         &config.files.unwrap_or_default(),
+        show_files,
         |language, source| crypt::decrypt_source(language, source, &mut project_keys),
-        || {
+        |decrypted| {
             if received.load(Ordering::Relaxed) != 0 {
                 bail!("interrupted");
             }
-            let mut child = Command::new(&cmd[0])
-                .args(&cmd[1..])
-                .spawn()
-                .with_context(|| format!("cannot run {}", cmd[0]))?;
-            wait(&mut child, &received)
+            f(decrypted, &received)
         },
     );
     for handler in handlers {
@@ -87,12 +151,13 @@ pub fn restore(project_dir: &Path) -> Result<()> {
     }
 }
 
-/// Saves and changes each file that `change` changes, calls `f`, and then writes the saved files back.
+/// Saves and changes each file that `change` changes, calls `f` with the number of changes, and then writes the saved files back.
 fn with_changed_files<T>(
     project_dir: &Path,
     settings: &Files,
+    show_files: bool,
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
-    f: impl FnOnce() -> Result<T>,
+    f: impl FnOnce(usize) -> Result<T>,
 ) -> Result<T> {
     let backup_dir = project_dir.join(backup_dir(project_dir));
     // The lock prevents a restore by another command while the files are changed.
@@ -101,7 +166,8 @@ fn with_changed_files<T>(
     };
     restore_after_dead_run(project_dir)?;
     create_backup_dir(&backup_dir)?;
-    let result = change_files(project_dir, settings, &backup_dir, &mut change).and_then(|()| f());
+    let result =
+        change_files(project_dir, settings, &backup_dir, show_files, &mut change).and_then(f);
     write_back(project_dir, &backup_dir)?;
     result
 }
@@ -173,8 +239,10 @@ fn change_files(
     project_dir: &Path,
     settings: &Files,
     backup_dir: &Path,
+    show_files: bool,
     change: &mut impl FnMut(Language, &str) -> Result<(String, usize)>,
-) -> Result<()> {
+) -> Result<usize> {
+    let mut total = 0;
     for path in files::find(project_dir, &[project_dir.to_path_buf()], settings)? {
         let language = Language::of(&path)?;
         let source =
@@ -193,9 +261,12 @@ fn change_files(
             .and_then(|_| fs::rename(&partial, &backup))
             .with_context(|| format!("cannot save {}", path.display()))?;
         fs::write(&path, changed).with_context(|| format!("cannot write {}", path.display()))?;
-        eprintln!("decrypted {count} tests in {}", path.display());
+        if show_files {
+            eprintln!("decrypted {count} tests in {}", path.display());
+        }
+        total += count;
     }
-    Ok(())
+    Ok(total)
 }
 
 #[cfg(test)]
@@ -226,7 +297,8 @@ mod tests {
     #[test]
     fn restores_the_files_after_the_call() {
         let dir = temp_project("restore", &["a.rs", "src/b.rs", "c.txt"]);
-        let during = with_changed_files(&dir, &Files::default(), reveal, || {
+        let during = with_changed_files(&dir, &Files::default(), true, reveal, |decrypted| {
+            assert_eq!(decrypted, 2);
             let backup = dir.join(paths::BACKUP_DIR);
             assert_eq!(
                 fs::read_to_string(backup.join("src/b.rs"))?,
@@ -252,7 +324,7 @@ mod tests {
     fn uses_the_git_directory() {
         let dir = temp_project("git", &["a.rs"]);
         fs::create_dir(dir.join(".git")).unwrap();
-        with_changed_files(&dir, &Files::default(), reveal, || {
+        with_changed_files(&dir, &Files::default(), true, reveal, |_| {
             assert!(dir.join(paths::GIT_BACKUP_DIR).join("a.rs").exists());
             assert!(!dir.join(paths::BACKUP_DIR).exists());
             Ok(())
@@ -265,7 +337,7 @@ mod tests {
     fn restores_the_files_when_a_change_fails() {
         let dir = temp_project("fail", &["a.rs", "b.rs"]);
         fs::write(dir.join("b.rs"), "bad").unwrap();
-        let result = with_changed_files(&dir, &Files::default(), reveal, || -> Result<()> {
+        let result = with_changed_files(&dir, &Files::default(), true, reveal, |_| -> Result<()> {
             panic!("called")
         });
         assert!(result.unwrap_err().to_string().ends_with("b.rs"));
@@ -313,7 +385,7 @@ mod tests {
         restore(&dir).unwrap();
         assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "plain");
         assert!(backup.join("src/a.rs").exists());
-        let result = with_changed_files(&dir, &Files::default(), reveal, || -> Result<()> {
+        let result = with_changed_files(&dir, &Files::default(), true, reveal, |_| -> Result<()> {
             panic!("called")
         });
         assert!(result.unwrap_err().to_string().contains("another encr run"));
@@ -322,7 +394,7 @@ mod tests {
     #[test]
     fn run_restores_the_files_of_a_killed_run_first() {
         let dir = killed_run("killed-run");
-        with_changed_files(&dir, &Files::default(), reveal, || {
+        with_changed_files(&dir, &Files::default(), true, reveal, |_| {
             assert_eq!(fs::read_to_string(dir.join("src/a.rs"))?, "plain");
             Ok(())
         })

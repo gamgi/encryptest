@@ -23,7 +23,7 @@ pub fn epoch_dir(project_dir: &Path, epoch: u32) -> PathBuf {
 }
 
 /// Gives the first key in an age identity file.
-fn parse_identity(text: &str) -> Result<x25519::Identity> {
+pub fn parse_identity(text: &str) -> Result<x25519::Identity> {
     let line = text
         .lines()
         .map(str::trim)
@@ -46,8 +46,9 @@ pub fn parse_recipient(key: &str) -> Result<Box<dyn age::Recipient + Send>> {
     }
 }
 
-/// Reads an age identity file or an unencrypted OpenSSH private key.
+/// Tells the user which key file it uses, and reads an age identity file or an unencrypted OpenSSH private key.
 fn read_personal_key(path: &Path) -> Result<Box<dyn age::Identity>> {
+    eprintln!("using key file {}", path.display());
     let text = fs::read_to_string(path)
         .with_context(|| format!("cannot read key file {}", path.display()))?;
     if let Ok(identity) = parse_identity(&text) {
@@ -232,22 +233,41 @@ pub fn public_key(project_dir: &Path, epoch: u32) -> Result<x25519::Recipient> {
 
 /// Decrypts the project key of the epoch with the personal key file.
 pub fn unlock(project_dir: &Path, epoch: u32, identity_path: &Path) -> Result<x25519::Identity> {
-    try_unlock(project_dir, epoch, identity_path)?.ok_or_else(|| {
-        anyhow!(
-            "key file {} is not a key of a maintainer in e{epoch}",
-            identity_path.display()
-        )
-    })
+    let identity = read_personal_key(identity_path)?;
+    let key_name = format!("key file {}", identity_path.display());
+    unlock_with(project_dir, epoch, identity.as_ref(), &key_name)
 }
 
-/// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
+/// Decrypts the project key of the epoch, or gives an error that contains `key_name`.
+pub fn unlock_with(
+    project_dir: &Path,
+    epoch: u32,
+    identity: &dyn age::Identity,
+    key_name: &str,
+) -> Result<x25519::Identity> {
+    try_unlock_with(project_dir, epoch, identity)?
+        .ok_or_else(|| anyhow!("{key_name} is not a key of a maintainer in e{epoch}"))
+}
+
+/// Decrypts the project key of the epoch with the personal key file, if the key is a key of a maintainer.
 pub fn try_unlock(
     project_dir: &Path,
     epoch: u32,
     identity_path: &Path,
 ) -> Result<Option<x25519::Identity>> {
-    eprintln!("using key file {}", identity_path.display());
-    let identity = read_personal_key(identity_path)?;
+    try_unlock_with(
+        project_dir,
+        epoch,
+        read_personal_key(identity_path)?.as_ref(),
+    )
+}
+
+/// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
+fn try_unlock_with(
+    project_dir: &Path,
+    epoch: u32,
+    identity: &dyn age::Identity,
+) -> Result<Option<x25519::Identity>> {
     let public_key = public_key(project_dir, epoch)?.to_string();
 
     let dir = epoch_dir(project_dir, epoch);
@@ -263,7 +283,7 @@ pub fn try_unlock(
     {
         let ciphertext =
             fs::read(&age_path).with_context(|| format!("cannot read {}", age_path.display()))?;
-        if let Ok(plaintext) = decrypt_armored(identity.as_ref(), &ciphertext) {
+        if let Ok(plaintext) = decrypt_armored(identity, &ciphertext) {
             let key = parse_identity(&String::from_utf8(plaintext)?)
                 .ok()
                 .filter(|key| key.to_public().to_string() == public_key)
