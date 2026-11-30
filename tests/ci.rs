@@ -90,10 +90,14 @@ fn two_summaries_give_unknown_result() {
 }
 
 #[test]
-fn test_command_cannot_read_the_key() {
-    let (dir, _) = encrypted_fixture(&PYTHON, "ci-key");
-    let script = "test -z \"${ENCRYPTEST_KEY}\" && echo '1 passed in 0.01s'";
-    let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", script]));
+fn test_command_gets_no_encryptest_variables() {
+    let (dir, _) = encrypted_fixture(&PYTHON, "ci-env");
+    let script = "env | grep -q '^ENCRYPTEST_' || echo '1 passed in 0.01s'";
+    let mut command = ci(&dir, &["--trusted", "--", "sh", "-c", script]);
+    command
+        .env("ENCRYPTEST_IDENTITY", alice_key())
+        .env("ENCRYPTEST_OUTPUT", "aggregated");
+    let result = exit_code_and_log(&mut command);
     assert_eq!(
         result,
         (

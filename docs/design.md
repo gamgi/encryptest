@@ -193,8 +193,10 @@ Thus, the counts can include parametrized cases and tests that are not encrypted
 `encr ci` exits with 0 only if the result is `tests passed`.
 For all other results, it exits with 1.
 
-`encr ci` removes `ENCRYPTEST_KEY` from the environment of the test command.
-Thus, the code under test cannot read the key.
+`encr ci` removes all the environment variables that start with `ENCRYPTEST_` from the environment of the test command.
+This prevents accidental exposure of the key, for example in a snapshot file.
+It does not stop malicious code: on Linux, a process can read the environment of a process of the same user.
+Hardened mode must give this protection.
 
 In hardened mode, the code under test can control the result and the test counts.
 Thus, each run can send some data to the log.

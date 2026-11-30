@@ -11,6 +11,8 @@ pub const BACKUP_DIR: &str = concat!(".", name!(), "/backup");
 pub const GIT_BACKUP_DIR: &str = concat!(".git/", name!(), "/backup");
 /// The personal key file, relative to the home directory.
 pub const IDENTITY_FILE: &str = concat!(".config/", name!(), "/identity");
+/// The prefix of the environment variables: the name in upper case.
+pub const ENV_PREFIX: &str = "ENCRYPTEST_";
 
 /// Gives a path in the temporary directory that is different for each test process.
 #[cfg(test)]

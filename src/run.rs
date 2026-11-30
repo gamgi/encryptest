@@ -52,8 +52,7 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
         let (mut reader, writer) = io::pipe()?;
         // The temporary command closes its copies of the writer, so that the read thread gets the end of the output.
         let mut child = spawn(
-            test_command(cmd)
-                .env_remove("ENCRYPTEST_KEY")
+            ci_test_command(cmd)
                 .stdout(writer.try_clone()?)
                 .stderr(writer),
         )?;
@@ -82,6 +81,16 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
 fn test_command(cmd: &[String]) -> Command {
     let mut command = Command::new(&cmd[0]);
     command.args(&cmd[1..]);
+    command
+}
+
+fn ci_test_command(cmd: &[String]) -> Command {
+    let mut command = test_command(cmd);
+    for (name, _) in env::vars_os() {
+        if name.to_string_lossy().starts_with(paths::ENV_PREFIX) {
+            command.env_remove(name);
+        }
+    }
     command
 }
 

@@ -176,3 +176,6 @@ They do not have an increment yet.
 
 - The settings `encrypt.parts` (encryption of the test names), `encrypt.style` and `encrypt.license` (SPDX snippet tags).
 - More languages: JavaScript and TypeScript, and then other common languages.
+  When there are more than two output formats, `encr ci` finds the summary only in the formats of the languages of the decrypted files.
+  For example, a project with only Rust files gives only the `cargo test` format.
+  Do not use the test command to find the format.
