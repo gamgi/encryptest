@@ -1,7 +1,7 @@
 use std::{
-    fs,
+    fs::{self, File, TryLockError},
     os::unix::process::ExitStatusExt,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command},
     sync::{
         Arc,
@@ -12,6 +12,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
+use ignore::WalkBuilder;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::{
@@ -71,6 +72,21 @@ pub fn wait(child: &mut Child, received: &AtomicUsize) -> Result<i32> {
     }
 }
 
+/// The name in the backup directory of a backup file that is not complete.
+const PARTIAL_FILE: &str = ".partial";
+
+/// Restores the files that a dead `encr run` left in the backup directory.
+pub fn restore(project_dir: &Path) -> Result<()> {
+    let backup_dir = project_dir.join(backup_dir(project_dir));
+    if !backup_dir.exists() {
+        return Ok(());
+    }
+    match try_lock(&backup_dir)? {
+        Some(_lock) => restore_after_dead_run(project_dir),
+        None => Ok(()),
+    }
+}
+
 /// Saves and changes each file that `change` changes, calls `f`, and then writes the saved files back.
 fn with_changed_files<T>(
     project_dir: &Path,
@@ -78,43 +94,85 @@ fn with_changed_files<T>(
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
     f: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
-    let backup_dir = create_backup_dir(project_dir)?;
-    let mut saved = Vec::new();
-    let result = change_files(project_dir, settings, &backup_dir, &mut saved, &mut change)
-        .and_then(|()| f());
-    // Write instead of copy: on macOS, a copy keeps the old modification time, and then cargo does not build the restored files again.
-    for relative in &saved {
-        let path = project_dir.join(relative);
-        fs::read(backup_dir.join(relative))
-            .and_then(|bytes| fs::write(&path, bytes))
-            .with_context(|| format!("cannot restore {}", path.display()))?;
-    }
-    fs::remove_dir_all(&backup_dir)
-        .with_context(|| format!("cannot delete {}", backup_dir.display()))?;
+    let backup_dir = project_dir.join(backup_dir(project_dir));
+    // The lock prevents a restore by another command while the files are changed.
+    let Some(_lock) = try_lock(&backup_dir)? else {
+        bail!("another encr run is running in this project");
+    };
+    restore_after_dead_run(project_dir)?;
+    create_backup_dir(&backup_dir)?;
+    let result = change_files(project_dir, settings, &backup_dir, &mut change).and_then(|()| f());
+    write_back(project_dir, &backup_dir)?;
     result
 }
 
-fn create_backup_dir(project_dir: &Path) -> Result<PathBuf> {
-    let dir = match project_dir.join(".git").is_dir() {
-        true => project_dir.join(paths::GIT_BACKUP_DIR),
-        false => project_dir.join(paths::BACKUP_DIR),
-    };
-    if dir.exists() {
-        bail!(
-            "{} exists: a previous run did not restore the files",
-            dir.display()
-        );
+fn backup_dir(project_dir: &Path) -> &'static str {
+    match project_dir.join(".git").is_dir() {
+        true => paths::GIT_BACKUP_DIR,
+        false => paths::BACKUP_DIR,
     }
-    fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+}
+
+/// Locks the lock file next to the backup directory, or gives `None` if another process holds the lock.
+fn try_lock(backup_dir: &Path) -> Result<Option<File>> {
+    let path = backup_dir.with_file_name("lock");
+    fs::create_dir_all(path.parent().unwrap())?;
+    let file = File::create(&path).with_context(|| format!("cannot create {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => {
+            Err(e).with_context(|| format!("cannot lock {}", path.display()))
+        }
+    }
+}
+
+/// Call this function only when you hold the lock.
+fn restore_after_dead_run(project_dir: &Path) -> Result<()> {
+    let name = backup_dir(project_dir);
+    let backup_dir = project_dir.join(name);
+    if backup_dir.exists() {
+        let count = write_back(project_dir, &backup_dir)?;
+        eprintln!("restored {count} files from {name}");
+    }
+    Ok(())
+}
+
+/// Writes the saved files back, deletes the backup directory and gives the number of files.
+fn write_back(project_dir: &Path, backup_dir: &Path) -> Result<usize> {
+    let mut count = 0;
+    for entry in WalkBuilder::new(backup_dir).standard_filters(false).build() {
+        let backup = entry?.into_path();
+        let relative = backup.strip_prefix(backup_dir)?;
+        if !backup.is_file()
+            || [".gitignore", PARTIAL_FILE]
+                .map(Path::new)
+                .contains(&relative)
+        {
+            continue;
+        }
+        // Write instead of copy: on macOS, a copy keeps the old modification time, and then cargo does not build the restored files again.
+        let path = project_dir.join(relative);
+        fs::read(&backup)
+            .and_then(|bytes| fs::write(&path, bytes))
+            .with_context(|| format!("cannot restore {}", path.display()))?;
+        count += 1;
+    }
+    fs::remove_dir_all(backup_dir)
+        .with_context(|| format!("cannot delete {}", backup_dir.display()))?;
+    Ok(count)
+}
+
+fn create_backup_dir(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     fs::write(dir.join(".gitignore"), "*\n")?;
-    Ok(dir)
+    Ok(())
 }
 
 fn change_files(
     project_dir: &Path,
     settings: &Files,
     backup_dir: &Path,
-    saved: &mut Vec<PathBuf>,
     change: &mut impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
     for path in files::find(project_dir, &[project_dir.to_path_buf()], settings)? {
@@ -128,9 +186,12 @@ fn change_files(
         }
         let relative = path.strip_prefix(project_dir)?;
         let backup = backup_dir.join(relative);
+        let partial = backup_dir.join(PARTIAL_FILE);
         fs::create_dir_all(backup.parent().unwrap())?;
-        fs::copy(&path, &backup).with_context(|| format!("cannot save {}", path.display()))?;
-        saved.push(relative.to_path_buf());
+        // A restore after SIGKILL must not write an incomplete copy over the file.
+        fs::copy(&path, &partial)
+            .and_then(|_| fs::rename(&partial, &backup))
+            .with_context(|| format!("cannot save {}", path.display()))?;
         fs::write(&path, changed).with_context(|| format!("cannot write {}", path.display()))?;
         eprintln!("decrypted {count} tests in {}", path.display());
     }
@@ -139,6 +200,8 @@ fn change_files(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn temp_project(name: &str, files: &[&str]) -> PathBuf {
@@ -213,18 +276,57 @@ mod tests {
         assert!(!dir.join(paths::BACKUP_DIR).exists());
     }
 
+    /// Makes a project with the plaintext and the backup directory that a killed run leaves.
+    fn killed_run(name: &str) -> PathBuf {
+        let dir = temp_project(name, &[]);
+        let backup = dir.join(paths::BACKUP_DIR);
+        fs::create_dir_all(backup.join("src")).unwrap();
+        fs::write(backup.join(".gitignore"), "*\n").unwrap();
+        fs::write(backup.join("src/a.rs"), "secret").unwrap();
+        fs::write(backup.join(PARTIAL_FILE), "secr").unwrap();
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/a.rs"), "plain").unwrap();
+        dir
+    }
+
     #[test]
-    fn existing_backup_gives_an_error() {
-        let backup = format!("{}/a.rs", paths::BACKUP_DIR);
-        let dir = temp_project("exists", &["a.rs", &backup]);
+    fn restores_the_files_of_a_killed_run() {
+        let dir = killed_run("killed");
+        restore(&dir).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "secret");
+        assert!(!dir.join(paths::BACKUP_DIR).exists());
+        assert!(!dir.join(".gitignore").exists());
+    }
+
+    #[test]
+    fn does_not_restore_a_partial_backup_file() {
+        let dir = killed_run("partial");
+        restore(&dir).unwrap();
+        assert!(!dir.join(PARTIAL_FILE).exists());
+    }
+
+    #[test]
+    fn does_not_restore_the_files_of_a_running_run() {
+        let dir = killed_run("running");
+        let backup = dir.join(paths::BACKUP_DIR);
+        let _lock = try_lock(&backup).unwrap().unwrap();
+        restore(&dir).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "plain");
+        assert!(backup.join("src/a.rs").exists());
         let result = with_changed_files(&dir, &Files::default(), reveal, || -> Result<()> {
             panic!("called")
         });
-        assert!(result.unwrap_err().to_string().contains("did not restore"));
-        assert_eq!(
-            fs::read_to_string(dir.join("a.rs")).unwrap(),
-            "secret in a.rs"
-        );
-        assert!(dir.join(&backup).exists());
+        assert!(result.unwrap_err().to_string().contains("another encr run"));
+    }
+
+    #[test]
+    fn run_restores_the_files_of_a_killed_run_first() {
+        let dir = killed_run("killed-run");
+        with_changed_files(&dir, &Files::default(), reveal, || {
+            assert_eq!(fs::read_to_string(dir.join("src/a.rs"))?, "plain");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "secret");
     }
 }

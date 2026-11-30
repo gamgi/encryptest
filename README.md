@@ -74,8 +74,6 @@ Intended for running trusted contributions in a CI with public logs.
 
 In this mode, `encr ci` replaces the test output (stdout, stderr) with a summary (test counts, or only pass/fail) (see [Output](docs/design.md#output)).
 Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encrypted data until the next `encr` command restores it.
-For now, the next `encr run` stops with an error instead, and you restore the files from the backup directory manually (see [Limitations](docs/design.md#limitations)).
-
 Does not protect against:
 * Malicious code under test (see [hardened mode](#hardened-mode))
 * Malicious or former maintainers
@@ -133,7 +131,7 @@ General:
 Keys and encryption:
 - [x] Encryption and decryption using project age key
 - [x] Decrypting tests for editing (`encr decrypt`)
-- [ ] Restoring files after SIGKILL (on the next `encr` command)
+- [x] Restoring files after SIGKILL (on the next `encr` command)
 - [x] Checking encryption status
 - [ ] Configurable comment style for encrypted tests
 - [ ] SPDX license for encrypted tests

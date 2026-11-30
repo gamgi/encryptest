@@ -22,9 +22,8 @@ At this time, these limitations apply:
 - Encryptest does not use the `encr-exclude` comment.
   To keep the tests of a file in plain text, use `files.extend-exclude`.
 - The personal key must be an age identity file or an SSH key without a passphrase.
-- `encr run` writes the saved files back only on a normal exit and on Ctrl-C (see "Restoration").
-  If the backup directory exists, `encr run` stops with an error and does not change the files.
-  To restore the files, copy them from the backup directory to the project, and then delete the backup directory.
+- `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
+  After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
 
 ## Configuration
 
@@ -123,6 +122,12 @@ This occurs on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
 Thus, the ciphertext does not change, and git shows no changes.
 
 If encryptest stops without restoration (SIGKILL or power loss), the next `encr` command restores the files first.
+It tells you the number of files that it restored.
+
+While `encr run` changes the files, it locks the file `lock` next to the backup directory.
+The operating system releases the lock when the process stops, also on SIGKILL.
+Thus, a command does not restore the files of an `encr run` that continues to run.
+Only one `encr run` can run in a project at the same time.
 
 ## Running tests
 
@@ -237,6 +242,7 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
       alice.recipients   # The keys that alice.age is encrypted to (`age -R` format).
     e2/ ...
   backup/                # Only outside a git repository. See "Restoration". This directory ignores itself in git.
+  lock                   # Only outside a git repository. See "Restoration".
 ```
 
 Each `<name>.age` file is an armored age file.

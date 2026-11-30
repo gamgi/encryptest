@@ -10,7 +10,7 @@ Remove the completed tasks when the increment is complete.
 - [x] Restore the files after SIGTERM and SIGHUP.
   Check: Tests stop `encr run` with SIGTERM and with SIGHUP in a git repository.
   After each signal, `git status` shows no changes.
-- [ ] Restore the files after SIGKILL on the next `encr` command.
+- [x] Restore the files after SIGKILL on the next `encr` command.
   Check: A test kills `encr run` with SIGKILL, and the next `encr` command restores the files.
   A unit test shows that a command does not restore the files of an `encr run` that continues to run.
 - [x] Find the result and the test counts in the output of `cargo test` and `pytest`.

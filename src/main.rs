@@ -29,6 +29,7 @@ fn main() -> Result<()> {
     }
 
     utils::chdir(&cli)?;
+    run::restore(std::path::Path::new("."))?;
 
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {

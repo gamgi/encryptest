@@ -219,3 +219,32 @@ fn sigterm_restores_the_files() {
 fn sighup_restores_the_files() {
     signal_restores_the_files("sighup", "-HUP", 1);
 }
+
+#[test]
+fn next_command_restores_the_files_after_sigkill() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "sigkill");
+    let mut child = encr(&dir)
+        .arg("run")
+        .arg("-i")
+        .arg(alice_key())
+        .args(["--", "sleep", "10"])
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    while read_files(&RUST, &dir) == encrypted {
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(200));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_ne!(read_files(&RUST, &dir), encrypted);
+    assert!(dir.join(".encryptest/backup").exists());
+    let (success, log) = run_captured(encr(&dir).arg("status"));
+    assert!(success, "{log}");
+    assert!(
+        log.contains("restored 2 files from .encryptest/backup"),
+        "{log}"
+    );
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+    assert!(!dir.join(".encryptest/backup").exists());
+}
