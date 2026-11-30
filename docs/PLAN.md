@@ -96,10 +96,16 @@ Scope:
 - An error if `encryptest.toml` contains a security setting.
 - `encr keys rotate`.
   See "Rotation" and "Integrity" in `docs/design.md`.
+- Find the git directory as git does.
+  Start in the project directory and go up to the first `.git`.
+  If `.git` is a file, use the directory in its `gitdir:` line, for example in a git worktree.
+  Put the backup directory and the lock file in `<git directory>/encryptest/`.
+  Outside a git repository, put the lock file in a directory that git ignores.
 
 Exit criteria:
 
 - A sample repository runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
+- In a git worktree and in a subdirectory of a git repository, `git status` shows no changes during and after `encr run`.
 - After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
 ## Increment 5: First public release

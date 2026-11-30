@@ -125,7 +125,7 @@ General:
 - [x] Configurable file inclusion and exclusion
 - [ ] Excluding single tests with a comment
 - [ ] Automatically decrypting when running tests
-- [ ] Recovery tools for interrupted operation
+- [x] Automatic restoration after interruption
 - [ ] Git integration (diff and merge drivers for encrypted tests)
 - [ ] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
 

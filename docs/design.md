@@ -27,7 +27,8 @@ At this time, these limitations apply:
 - The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
   After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
-- Outside a git repository and in a git worktree, the backup directory and the lock file are in `.encryptest/`.
+- Encryptest looks for the directory `.git` only in the project directory.
+  Thus, outside a git repository, in a git worktree and in a subdirectory of a git repository (for example a monorepo), the backup directory and the lock file are in `.encryptest/`.
   In a git worktree, `.git` is a file and not a directory.
   Git ignores the backup directory, but git does not ignore the file `.encryptest/lock`.
   Thus, `git status` shows this file.
@@ -120,8 +121,9 @@ Before you commit, run `encr encrypt`.
 In trusted mode, `encr run` and `encr ci` decrypt the tests on disk.
 Before decryption, they save the exact bytes of each file:
 
-- In a git repository, the location is `.git/encryptest/backup/`.
-  Git does not commit the files in `.git`.
+- In a git repository, the location is `encryptest/backup/` in the git directory, for example `.git/encryptest/backup/`.
+  Encryptest finds the git directory as git does, also from a subdirectory and in a git worktree.
+  Git does not commit the files in the git directory.
 - Outside a git repository, the location is `.encryptest/backup/`.
 
 When the command stops, it writes the saved files back.
@@ -251,8 +253,8 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
       alice.age          # The private key of e1, encrypted to the keys of alice.
       alice.recipients   # The keys that alice.age is encrypted to (`age -R` format).
     e2/ ...
-  backup/                # Only outside a git repository. See "Restoration". This directory ignores itself in git.
-  lock                   # Only outside a git repository. See "Restoration".
+  backup/                # Only outside a git repository. See "Restoration" and "Limitations".
+  lock                   # Only outside a git repository. See "Restoration" and "Limitations".
 ```
 
 Each `<name>.age` file is an armored age file.
