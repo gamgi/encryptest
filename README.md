@@ -147,7 +147,7 @@ Keys and encryption:
 
 Trusted mode:
 - [ ] On-disk decryption and restoration
-- [ ] Output aggregation (test counts, or only pass/fail)
+- [x] Output aggregation (test counts, or only pass/fail)
 
 Hardened mode:
 - [ ] In-memory decryption

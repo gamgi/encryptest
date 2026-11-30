@@ -1,7 +1,7 @@
 use std::{
     env,
     fs::{self, File, TryLockError},
-    io::{self, PipeWriter, Read},
+    io::{self, Read},
     os::unix::process::ExitStatusExt,
     path::Path,
     process::{Child, Command},
@@ -33,7 +33,7 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
     let project_keys =
         crypt::project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
     with_decrypted_tests(project_keys, true, |_, received| {
-        wait(&mut spawn(cmd, None)?, received)
+        wait(&mut spawn(&mut test_command(cmd))?, received)
     })
 }
 
@@ -50,7 +50,13 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
     let summary = with_decrypted_tests(project_keys, false, |decrypted, received| {
         eprintln!("decrypted {decrypted} tests");
         let (mut reader, writer) = io::pipe()?;
-        let mut child = spawn(cmd, Some(writer))?;
+        // The temporary command closes its copies of the writer, so that the read thread gets the end of the output.
+        let mut child = spawn(
+            test_command(cmd)
+                .env_remove("ENCRYPTEST_KEY")
+                .stdout(writer.try_clone()?)
+                .stderr(writer),
+        )?;
         // Read in a thread, so that a full pipe does not stop the command while encr waits for it.
         let read = thread::spawn(move || {
             let mut text = Vec::new();
@@ -61,7 +67,6 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
         Ok(summary::summarize(
             &String::from_utf8_lossy(&text),
             exit_code,
-            decrypted,
         ))
     })?;
     match output {
@@ -74,16 +79,16 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
     })
 }
 
-/// Starts the test command. With `output`, stdout and stderr of the command go to `output`.
-fn spawn(cmd: &[String], output: Option<PipeWriter>) -> Result<Child> {
+fn test_command(cmd: &[String]) -> Command {
     let mut command = Command::new(&cmd[0]);
     command.args(&cmd[1..]);
-    if let Some(output) = output {
-        command.stdout(output.try_clone()?).stderr(output);
-    }
+    command
+}
+
+fn spawn(command: &mut Command) -> Result<Child> {
     command
         .spawn()
-        .with_context(|| format!("cannot run {}", cmd[0]))
+        .with_context(|| format!("cannot run {}", command.get_program().display()))
 }
 
 /// Decrypts the tests on disk, calls `f` with the number of decrypted tests and the received signal, and restores the files.

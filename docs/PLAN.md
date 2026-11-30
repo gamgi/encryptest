@@ -83,7 +83,7 @@ Exit criteria:
 - A test stops `encr run` with SIGTERM and with SIGHUP, and after each signal `git status` shows no changes.
 - On the Rust and Python fixture projects, the output of `encr ci --trusted` does not contain the plaintext of a test body.
 - `encr ci --trusted` shows the correct test counts of `cargo test` and `pytest` on the fixture projects.
-- A test command that writes two summaries, or a count that is too large, gives `unknown result`.
+- A test command that writes two summaries gives `unknown result`.
 
 ## Increment 4: Trusted CI
 
@@ -156,6 +156,7 @@ Scope:
 - In-memory decryption.
 - A sandbox on Linux with no network access by default, and `--network allow`.
 - An error if the sandbox is not available.
+- A limit on the data that the test counts can send to the log.
 
 Exit criteria:
 

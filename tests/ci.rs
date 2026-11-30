@@ -39,9 +39,9 @@ fn cargo_test_shows_only_the_summary() {
 fn pytest_shows_only_the_summary() {
     let (dir, encrypted) = encrypted_fixture(&PYTHON, "ci-pytest");
     let mut command = ci(&dir, &["--trusted", "--"]);
-    // A parametrized test gives more passed tests than decrypted tests, and thus an unknown result.
-    let result = exit_code_and_log(command.args(PYTEST).args(["-k", "not parametrized"]));
-    let log = "decrypted 9 tests\ntests passed: 0 failed, 8 passed\n";
+    let result = exit_code_and_log(command.args(PYTEST));
+    // The parametrized test gives two passed tests.
+    let log = "decrypted 9 tests\ntests passed: 0 failed, 10 passed\n";
     assert_eq!(result, (Some(0), log.into()));
     assert_eq!(read_files(&PYTHON, &dir), encrypted);
 }
@@ -79,18 +79,28 @@ fn output_result_shows_only_the_result() {
 }
 
 #[test]
-fn wrong_summaries_give_unknown_result() {
+fn two_summaries_give_unknown_result() {
     let (dir, _) = encrypted_fixture(&PYTHON, "ci-unknown");
-    for script in [
-        "echo '1 passed in 0.01s'; echo '1 passed in 0.01s'",
-        "echo '999 passed in 0.01s'",
-    ] {
-        let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", script]));
-        assert_eq!(
-            result,
-            (Some(1), "decrypted 9 tests\nunknown result\n".into())
-        );
-    }
+    let script = "echo '1 passed in 0.01s'; echo '1 passed in 0.01s'";
+    let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", script]));
+    assert_eq!(
+        result,
+        (Some(1), "decrypted 9 tests\nunknown result\n".into())
+    );
+}
+
+#[test]
+fn test_command_cannot_read_the_key() {
+    let (dir, _) = encrypted_fixture(&PYTHON, "ci-key");
+    let script = "test -z \"${ENCRYPTEST_KEY}\" && echo '1 passed in 0.01s'";
+    let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", script]));
+    assert_eq!(
+        result,
+        (
+            Some(0),
+            "decrypted 9 tests\ntests passed: 0 failed, 1 passed\n".into()
+        )
+    );
 }
 
 #[test]

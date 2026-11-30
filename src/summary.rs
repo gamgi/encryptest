@@ -19,7 +19,7 @@ const UNKNOWN: Summary = Summary {
 };
 
 /// Finds the summary of cargo test or pytest in the output of the test command.
-pub fn summarize(output: &str, exit_code: i32, decrypted: usize) -> Summary {
+pub fn summarize(output: &str, exit_code: i32) -> Summary {
     let cargo: Vec<_> = output.lines().filter_map(cargo_counts).collect();
     let pytest: Vec<_> = output.lines().filter_map(pytest_counts).collect();
     let (passed, failed) = match (cargo.as_slice(), pytest.as_slice()) {
@@ -29,10 +29,6 @@ pub fn summarize(output: &str, exit_code: i32, decrypted: usize) -> Summary {
         ([], [one]) => *one,
         _ => return UNKNOWN,
     };
-    // A saturated count is always larger than decrypted, so it gives UNKNOWN.
-    if passed.saturating_add(failed) > decrypted {
-        return UNKNOWN;
-    }
     let outcome = if failed > 0 {
         Outcome::Failed
     } else if exit_code == 0 {
@@ -208,40 +204,28 @@ ERROR tests/test_calc.py::test_broken - RuntimeError: x
 
     #[test]
     fn cargo_adds_the_counts_of_all_test_binaries() {
-        assert_eq!(
-            summarize(CARGO_PASSED, 0, 10),
-            summary(Outcome::Passed, 8, 0)
-        );
+        assert_eq!(summarize(CARGO_PASSED, 0), summary(Outcome::Passed, 8, 0));
     }
 
     #[test]
     fn cargo_failed() {
-        assert_eq!(
-            summarize(CARGO_FAILED, 101, 10),
-            summary(Outcome::Failed, 5, 1)
-        );
+        assert_eq!(summarize(CARGO_FAILED, 101), summary(Outcome::Failed, 5, 1));
     }
 
     #[test]
     fn pytest_normal_and_quiet() {
+        assert_eq!(summarize(PYTEST_PASSED, 0), summary(Outcome::Passed, 10, 0));
         assert_eq!(
-            summarize(PYTEST_PASSED, 0, 11),
-            summary(Outcome::Passed, 10, 0)
-        );
-        assert_eq!(
-            summarize(PYTEST_QUIET_PASSED, 0, 11),
+            summarize(PYTEST_QUIET_PASSED, 0),
             summary(Outcome::Passed, 10, 0)
         );
     }
 
     #[test]
     fn pytest_counts_an_error_as_failed() {
+        assert_eq!(summarize(PYTEST_FAILED, 1), summary(Outcome::Failed, 9, 2));
         assert_eq!(
-            summarize(PYTEST_FAILED, 1, 11),
-            summary(Outcome::Failed, 9, 2)
-        );
-        assert_eq!(
-            summarize(PYTEST_QUIET_FAILED, 1, 11),
+            summarize(PYTEST_QUIET_FAILED, 1),
             summary(Outcome::Failed, 9, 2)
         );
     }
@@ -249,9 +233,9 @@ ERROR tests/test_calc.py::test_broken - RuntimeError: x
     #[test]
     fn pytest_other_parts_and_no_tests() {
         let output = "== 2 xfailed, 1 passed, 3 skipped, 1 xpassed, 4 deselected, 2 warnings in 65.12s (0:01:05) ==";
-        assert_eq!(summarize(output, 0, 11), summary(Outcome::Passed, 1, 0));
+        assert_eq!(summarize(output, 0), summary(Outcome::Passed, 1, 0));
         assert_eq!(
-            summarize("no tests ran in 0.01s", 0, 11),
+            summarize("no tests ran in 0.01s", 0),
             summary(Outcome::Passed, 0, 0)
         );
     }
@@ -264,42 +248,43 @@ ERROR tests/test_calc.py::test_broken - RuntimeError: x
             "2 passed, 1 retried in 0.1s",
             "test result: maybe. 1 passed; 0 failed",
         ] {
-            assert_eq!(summarize(line, 0, 11), UNKNOWN, "{line}");
+            assert_eq!(summarize(line, 0), UNKNOWN, "{line}");
         }
     }
 
     #[test]
     fn no_summary_is_unknown() {
-        assert_eq!(summarize(CARGO_BUILD_ERROR, 101, 10), UNKNOWN);
+        assert_eq!(summarize(CARGO_BUILD_ERROR, 101), UNKNOWN);
     }
 
     #[test]
     fn two_summaries_are_unknown() {
         let two_pytest = format!("{PYTEST_PASSED}{PYTEST_QUIET_PASSED}");
-        assert_eq!(summarize(&two_pytest, 0, 100), UNKNOWN);
+        assert_eq!(summarize(&two_pytest, 0), UNKNOWN);
         let cargo_and_pytest = format!("{CARGO_PASSED}{PYTEST_PASSED}");
-        assert_eq!(summarize(&cargo_and_pytest, 0, 100), UNKNOWN);
+        assert_eq!(summarize(&cargo_and_pytest, 0), UNKNOWN);
     }
 
     #[test]
-    fn too_large_count_is_unknown() {
-        assert_eq!(summarize(PYTEST_FAILED, 1, 10), UNKNOWN);
-    }
-
-    #[test]
-    fn count_overflow_is_unknown() {
+    fn huge_count_saturates() {
         let pytest = "18446744073709551615 passed, 1 failed in 0.01s";
-        assert_eq!(summarize(pytest, 1, 10), UNKNOWN);
+        assert_eq!(
+            summarize(pytest, 1),
+            summary(Outcome::Failed, usize::MAX, 1)
+        );
         let cargo = "\
 test result: ok. 18446744073709551615 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
-        assert_eq!(summarize(cargo, 101, 10), UNKNOWN);
+        assert_eq!(
+            summarize(cargo, 101),
+            summary(Outcome::Failed, usize::MAX, 1)
+        );
     }
 
     #[test]
     fn no_failure_with_exit_code_is_unknown() {
-        assert_eq!(summarize(PYTEST_PASSED, 1, 11), UNKNOWN);
+        assert_eq!(summarize(PYTEST_PASSED, 1), UNKNOWN);
     }
 
     #[test]

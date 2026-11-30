@@ -10,10 +10,7 @@ At this time, these limitations apply:
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr maintainer` and `encr keys sync` are available.
 - `encr ci` operates only with `--trusted`.
   Hardened mode is not available.
-- `encr ci` finds the result only in the output of `cargo test` and `pytest`.
-- If a test runs more than one time, for example a parametrized pytest test, the result of `encr ci` can be `unknown result`.
-  The reason is that the count of tests can be larger than the number of tests that encryptest decrypted.
-- Encryptest operates only on Unix, for example Linux and macOS.
+- `encr ci` finds the result only in the output of `cargo test` and `pytest`.- Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
   A file in `files.extend-include` must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   Encryptest does not examine hidden directories and `target` directories.
@@ -180,18 +177,21 @@ tests failed: 2 failed, 98 passed
 
 The result is `tests passed`, `tests failed` or `unknown result`.
 Encryptest finds the result in the output of `cargo test` and `pytest`.
-The result is `unknown result` in these conditions:
+The result is `unknown result` if the output does not contain exactly one summary of the test runner.
+For example, this occurs if the build fails.
 
-- The output does not contain exactly one summary of the test runner.
-  For example, this occurs if the build fails.
-- A count is larger than the number of tests that encryptest decrypted.
+The test counts are the counts of the test runner.
+Thus, the counts can include parametrized cases and tests that are not encrypted.
 
 `encr ci` exits with 0 only if the result is `tests passed`.
 For all other results, it exits with 1.
 
+`encr ci` removes `ENCRYPTEST_KEY` from the environment of the test command.
+Thus, the code under test cannot read the key.
+
 In hardened mode, the code under test can control the result and the test counts.
 Thus, each run can send some data to the log.
-With 100 tests, this is approximately 14 bits with `aggregated` and approximately 2 bits with `result`.
+`result` sends less data than `aggregated`.
 
 Also, a `tests passed` result in hardened mode does not show that the tests pass.
 Before you merge a pull request, run the tests on your computer.
