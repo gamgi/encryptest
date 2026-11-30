@@ -13,7 +13,7 @@ Remove the completed tasks when the increment is complete.
 - [ ] Restore the files after SIGKILL on the next `encr` command.
   Check: A test kills `encr run` with SIGKILL, and the next `encr` command restores the files.
   A unit test shows that a command does not restore the files of an `encr run` that continues to run.
-- [ ] Find the result and the test counts in the output of `cargo test` and `pytest`.
+- [x] Find the result and the test counts in the output of `cargo test` and `pytest`.
   Check: Unit tests for each output format, for two summaries and for a count that is too large.
 - [ ] Implement `encr ci --trusted` with `ENCRYPTEST_KEY` and the output modes `aggregated` and `result`.
   Check: On the Rust and Python fixture projects, the output of `encr ci --trusted` does not contain the plaintext of a test body.

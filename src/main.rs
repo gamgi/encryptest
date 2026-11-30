@@ -8,6 +8,8 @@ mod lang;
 mod paths;
 mod run;
 mod status;
+#[allow(dead_code)]
+mod summary;
 mod sync;
 
 use anyhow::{Result, anyhow};

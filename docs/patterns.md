@@ -15,6 +15,7 @@ src/
   paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
   run.rs          # encr run. Decrypts on disk, runs the command and restores the files.
+  summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
   sync.rs         # encr keys sync. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/
     command.rs    # The clap definitions. No logic.
