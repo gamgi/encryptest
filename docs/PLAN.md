@@ -18,7 +18,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 3.
+The current increment is increment 4.
 
 ## Increment 1: Encrypt and run one Rust project (done)
 
@@ -64,7 +64,7 @@ Exit criteria:
 - After `encr maintainer remove`, the removed maintainer cannot decrypt tests that are encrypted after the rotation.
 - Fixture projects for Python and Rust pass the end-to-end tests.
 
-## Increment 3: Trusted mode
+## Increment 3: Trusted mode (done)
 
 Goal: In trusted mode, the plaintext of the tests stays on the disk only while the tests run, and it is not in the output.
 

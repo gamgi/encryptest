@@ -74,6 +74,7 @@ Intended for running trusted contributions in a CI with public logs.
 
 In this mode, `encr ci` replaces the test output (stdout, stderr) with a summary (test counts, or only pass/fail) (see [Output](docs/design.md#output)).
 Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encrypted data until the next `encr` command restores it.
+
 Does not protect against:
 * Malicious code under test (see [hardened mode](#hardened-mode))
 * Malicious or former maintainers
@@ -146,7 +147,7 @@ Keys and encryption:
 
 
 Trusted mode:
-- [ ] On-disk decryption and restoration
+- [x] On-disk decryption and restoration
 - [x] Output aggregation (test counts, or only pass/fail)
 
 Hardened mode:

@@ -45,6 +45,8 @@ Obey these rules:
 Obey the rules in `CONTRIBUTING.md`.
 Write code comments and Markdown files in ASD-STE100 Simplified Technical English, but not `README.md`.
 Before you commit a change to these items, examine each new sentence for STE.
+After you edit a Markdown file, read the diff.
+Make sure that each sentence and each list item starts on a new line, and that the blank lines between paragraphs stay.
 
 ## Other rules
 
@@ -56,8 +58,10 @@ Obey these rules:
   The user always publishes manually.
 - Write short and simple commit messages.
   Give more information only if it is necessary.
-- In shell commands, do not use shell variables, `$(...)`, backticks, heredocs or loops.
+- In shell commands, do not use shell variables (also not `$?`), `$(...)`, backticks, heredocs or loops.
   Do not use `cd` before `git`.
   These commands stop for a permission prompt.
+  Do not run the `encr` binary manually.
+  The end-to-end tests are the evidence that a command works.
   Write files with the file tools.
   Put temporary files in `target/`, and give their full paths.

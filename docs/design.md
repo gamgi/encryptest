@@ -10,7 +10,8 @@ At this time, these limitations apply:
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr maintainer` and `encr keys sync` are available.
 - `encr ci` operates only with `--trusted`.
   Hardened mode is not available.
-- `encr ci` finds the result only in the output of `cargo test` and `pytest`.- Encryptest operates only on Unix, for example Linux and macOS.
+- `encr ci` finds the result only in the output of `cargo test` and `pytest`.
+- Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
   A file in `files.extend-include` must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   Encryptest does not examine hidden directories and `target` directories.
@@ -26,6 +27,10 @@ At this time, these limitations apply:
 - The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
   After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
+- Outside a git repository and in a git worktree, the backup directory and the lock file are in `.encryptest/`.
+  In a git worktree, `.git` is a file and not a directory.
+  Git ignores the backup directory, but git does not ignore the file `.encryptest/lock`.
+  Thus, `git status` shows this file.
 
 ## Configuration
 
