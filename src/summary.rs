@@ -23,13 +23,14 @@ pub fn summarize(output: &str, exit_code: i32, decrypted: usize) -> Summary {
     let cargo: Vec<_> = output.lines().filter_map(cargo_counts).collect();
     let pytest: Vec<_> = output.lines().filter_map(pytest_counts).collect();
     let (passed, failed) = match (cargo.as_slice(), pytest.as_slice()) {
-        ([_, ..], []) => cargo
-            .iter()
-            .fold((0, 0), |(p, f), (cp, cf)| (p + cp, f + cf)),
+        ([_, ..], []) => cargo.iter().fold((0, 0), |(p, f), (cp, cf)| {
+            (cp.saturating_add(p), cf.saturating_add(f))
+        }),
         ([], [one]) => *one,
         _ => return UNKNOWN,
     };
-    if passed + failed > decrypted {
+    // A saturated count is always larger than decrypted, so it gives UNKNOWN.
+    if passed.saturating_add(failed) > decrypted {
         return UNKNOWN;
     }
     let outcome = if failed > 0 {
@@ -103,8 +104,8 @@ fn pytest_counts(line: &str) -> Option<(usize, usize)> {
         let (n, kind) = part.split_once(' ')?;
         let n: usize = n.parse().ok()?;
         match kind {
-            "passed" => passed += n,
-            "failed" | "error" | "errors" => failed += n,
+            "passed" => passed = n.saturating_add(passed),
+            "failed" | "error" | "errors" => failed = n.saturating_add(failed),
             "skipped" | "xfailed" | "xpassed" | "warning" | "warnings" | "deselected" => {}
             _ => return None,
         }
@@ -283,6 +284,17 @@ ERROR tests/test_calc.py::test_broken - RuntimeError: x
     #[test]
     fn too_large_count_is_unknown() {
         assert_eq!(summarize(PYTEST_FAILED, 1, 10), UNKNOWN);
+    }
+
+    #[test]
+    fn count_overflow_is_unknown() {
+        let pytest = "18446744073709551615 passed, 1 failed in 0.01s";
+        assert_eq!(summarize(pytest, 1, 10), UNKNOWN);
+        let cargo = "\
+test result: ok. 18446744073709551615 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+";
+        assert_eq!(summarize(cargo, 101, 10), UNKNOWN);
     }
 
     #[test]
