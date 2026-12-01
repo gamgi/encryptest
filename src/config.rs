@@ -1,10 +1,10 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
 use anyhow::{Context, Result, anyhow, bail};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, Table};
 
-#[derive(Debug, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Default, PartialEq, Deserialize)]
 pub struct Config {
     #[serde(default)]
     pub project: Project,
@@ -14,7 +14,7 @@ pub struct Config {
     pub maintainers: BTreeMap<String, Vec<String>>,
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Project {
     pub epoch: u32,
@@ -26,7 +26,7 @@ impl Default for Project {
     }
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Files {
     pub extend_include: Vec<String>,
@@ -44,7 +44,7 @@ impl Default for Files {
     }
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Encrypt {
     pub parts: Vec<Part>,
@@ -64,7 +64,7 @@ impl Default for Encrypt {
     }
 }
 
-#[derive(Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Part {
     Body,
@@ -78,9 +78,14 @@ pub fn load(path: &Path) -> Result<Config> {
         .map_err(|e| anyhow!("{}: {e:#}", path.display()))
 }
 
-pub fn write(path: &Path, config: &Config) -> Result<()> {
-    let text = toml::to_string(config)?;
-    fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
+const NEW_FILE: &str = "# To add maintainers, run `encr maintainer add`.
+[maintainers]
+";
+
+/// Writes a new file with the first maintainer.
+pub fn create(path: &Path, name: &str, keys: &[String]) -> Result<()> {
+    fs::write(path, NEW_FILE).with_context(|| format!("cannot write {}", path.display()))?;
+    add_keys(path, name, keys)
 }
 
 fn parse(text: &str) -> Result<Config> {
@@ -155,17 +160,23 @@ pub fn set_epoch(path: &Path, epoch: u32) -> Result<()> {
     let mut document: DocumentMut = text
         .parse()
         .map_err(|e| anyhow!("{}: {e}", path.display()))?;
-    let item = &mut document["project"]["epoch"];
-    match item.as_value_mut() {
-        Some(value) => {
-            let decor = value.decor().clone();
-            *value = i64::from(epoch).into();
-            *value.decor_mut() = decor;
+    let new_text = match document.get_mut("project") {
+        // toml_edit puts a new table last, but [project] must be first.
+        None => format!("[project]\nepoch = {epoch}\n\n{text}"),
+        Some(project) => {
+            let item = &mut project["epoch"];
+            match item.as_value_mut() {
+                Some(value) => {
+                    let decor = value.decor().clone();
+                    *value = i64::from(epoch).into();
+                    *value.decor_mut() = decor;
+                }
+                None => *item = toml_edit::value(i64::from(epoch)),
+            }
+            document.to_string()
         }
-        None => *item = toml_edit::value(i64::from(epoch)),
-    }
-    fs::write(path, document.to_string())
-        .with_context(|| format!("cannot write {}", path.display()))
+    };
+    fs::write(path, new_text).with_context(|| format!("cannot write {}", path.display()))
 }
 
 #[cfg(test)]
@@ -195,14 +206,10 @@ mod tests {
     "#};
 
     #[test]
-    fn example_is_same_after_write() {
+    fn example_is_parsed() {
         let config = parse(EXAMPLE).unwrap();
         assert_eq!(config.project.epoch, 3);
         assert_eq!(config.maintainers["ci"], ["age1..."]);
-
-        let path = crate::paths::temp("config.toml");
-        write(&path, &config).unwrap();
-        assert_eq!(load(&path).unwrap(), config);
     }
 
     const AGE_KEY: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
@@ -297,9 +304,10 @@ mod tests {
         let expected = EXAMPLE.replace("epoch = 3 ", "epoch = 4 ");
         assert_eq!(fs::read_to_string(&path).unwrap(), expected);
 
-        fs::write(&path, "[maintainers]\n").unwrap();
+        fs::write(&path, NEW_FILE).unwrap();
         set_epoch(&path, 2).unwrap();
-        assert_eq!(load(&path).unwrap().project.epoch, 2);
+        let expected = format!("[project]\nepoch = 2\n\n{NEW_FILE}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
     }
 
     #[test]

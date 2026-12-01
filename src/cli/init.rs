@@ -17,10 +17,12 @@ pub fn init(name: Option<&str>, source: &KeySource) -> Result<()> {
     }
     config::check_name(&name)?;
 
-    let config = config::Config {
-        maintainers: BTreeMap::from([(name, key_source::public_keys(source)?)]),
-        ..Default::default()
-    };
-    keys::create_epoch(Path::new("."), config.project.epoch, &config.maintainers)?;
-    config::write(path, &config)
+    let public_keys = key_source::public_keys(source)?;
+    let maintainers = BTreeMap::from([(name.clone(), public_keys.clone())]);
+    keys::create_epoch(
+        Path::new("."),
+        config::Project::default().epoch,
+        &maintainers,
+    )?;
+    config::create(path, &name, &public_keys)
 }
