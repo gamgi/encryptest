@@ -1,5 +1,5 @@
 bin.name = "encr"
-args = ["decrypt", "src"]
+args = ["decrypt"]
 fs.base = "decrypt.in"
 fs.sandbox = true
 stderr = '''

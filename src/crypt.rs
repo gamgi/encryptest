@@ -88,14 +88,14 @@ fn rewrite(
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
     for path in files::find(Path::new("."), paths, settings)? {
-        let language = Language::of(&path)?;
+        let path = path.strip_prefix(".").unwrap_or(&path);
+        let language = Language::of(path)?;
         let source =
-            fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+            fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         let (changed, count) =
             change(language, &source).with_context(|| path.display().to_string())?;
         if count > 0 {
-            fs::write(&path, changed)
-                .with_context(|| format!("cannot write {}", path.display()))?;
+            fs::write(path, changed).with_context(|| format!("cannot write {}", path.display()))?;
             eprintln!("{verb} {count} tests in {}", path.display());
         }
     }

@@ -96,7 +96,7 @@ fn maintainers_with_different_key_types_decrypt_the_same_tests() {
             &key("dave.key.pub"),
         ],
     );
-    encr_ok(&dir, &["encrypt", "."]);
+    encr_ok(&dir, &["encrypt"]);
     sync_keys_as_alice(&dir);
     assert!(read_files(&dir).iter().zip(&plaintext).all(|(a, b)| a != b));
     for name in ["alice", "carol", "dave"] {

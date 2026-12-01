@@ -33,14 +33,14 @@ pub enum Command {
     /// Encrypt the tests in the files
     Encrypt {
         /// The files or directories
-        #[arg(required = true, value_name = "path")]
+        #[arg(value_name = "path", default_value = ".")]
         paths: Vec<PathBuf>,
     },
 
     /// Decrypt the tests in the files
     Decrypt {
         /// The files or directories
-        #[arg(required = true, value_name = "path")]
+        #[arg(value_name = "path", default_value = ".")]
         paths: Vec<PathBuf>,
 
         #[command(flatten)]

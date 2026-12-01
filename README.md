@@ -27,7 +27,7 @@ The project maintainer initializes the repository, and encrypts the unpublished 
 encr init --github <github handle>
 
 # Encrypt tests and commit
-encr encrypt tests/
+encr encrypt
 git commit -am "Encrypt tests"
 ```
 
@@ -52,7 +52,7 @@ They can still contribute code and new tests, as those are encrypted using the p
 
 ```shell
 # Anyone can encrypt new tests
-encr encrypt tests/
+encr encrypt
 encr status
 ```
 

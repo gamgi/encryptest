@@ -60,7 +60,8 @@ ci    = ["age1..."]
 
 ## Encryption
 
-`encr encrypt` replaces the body of each test with an encrypted block.
+`encr encrypt [<path>...]` replaces the body of each test with an encrypted block.
+If you do not give a path, `encr encrypt` and `encr decrypt` use all the files of the project.
 The encrypted block is the envelope: the marker line and the payload.
 To also encrypt the test names, add `"name"` to `encrypt.parts`.
 
@@ -114,7 +115,7 @@ fn overflows() {
 
 ## Decryption
 
-`encr decrypt <path>...` replaces each encrypted block with the plaintext test.
+`encr decrypt [<path>...]` replaces each encrypted block with the plaintext test.
 Then you can change the test.
 Before you commit, run `encr encrypt`.
 
