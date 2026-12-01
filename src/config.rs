@@ -5,6 +5,7 @@ use serde::Deserialize;
 use toml_edit::{Array, DocumentMut, Table};
 
 #[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
     pub project: Project,
@@ -15,7 +16,7 @@ pub struct Config {
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Project {
     pub epoch: u32,
 }
@@ -27,7 +28,7 @@ impl Default for Project {
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Files {
     pub extend_include: Vec<String>,
     pub extend_exclude: Vec<String>,
@@ -45,7 +46,7 @@ impl Default for Files {
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Encrypt {
     pub parts: Vec<Part>,
     pub style: String,
@@ -188,7 +189,7 @@ mod tests {
         [project]
         epoch = 3                      # The epoch of the project key. The default is 1.
 
-        [files]                        # Optional. The keys are the same as in ruff.
+        [files]                        # Optional. These keys have the same meaning as in ruff.
         extend-include = ["*.pyw"]
         extend-exclude = ["third_party", "examples/**/test_*.py"]
         respect-gitignore = true
@@ -315,6 +316,24 @@ mod tests {
         for name in ["../x", "Alice"] {
             let error = parse(&format!("[maintainers]\n\"{name}\" = []")).unwrap_err();
             assert!(error.to_string().contains(name), "{error}");
+        }
+    }
+
+    #[test]
+    fn unknown_keys_are_errors() {
+        for (text, key) in [
+            ("[files]\ninclude = []", "include"),
+            ("[project]\nepochs = 2", "epochs"),
+            ("[encrypt]\nnotes = \"x\"", "notes"),
+            ("[file]", "file"),
+        ] {
+            let error = parse(text).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("unknown field `{key}`")),
+                "{error}"
+            );
         }
     }
 }
