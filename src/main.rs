@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod crypt;
 mod envelope;
+mod example;
 mod files;
 mod keys;
 mod lang;

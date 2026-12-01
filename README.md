@@ -3,7 +3,7 @@
 [![Build status](https://github.com/gamgi/encryptest/actions/workflows/ci.yml/badge.svg)](https://github.com/gamgi/encryptest/actions)
 [![AI: generated code](docs/img/ai-generated.png)](https://notbyhumans.fyi)
 
-A language-agnostic CLI tool for encrypting tests in open-source projects to obstruct code laundering.
+A language-agnostic CLI tool for [encrypting tests](src/example.rs) in open-source projects to obstruct code laundering.
 
 **With Encryptest you can commit encrypted tests, run your CI in public, accept (limited) external contributions, and let your core maintainers read and write tests normally.**
 
