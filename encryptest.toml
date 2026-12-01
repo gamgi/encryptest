@@ -1,0 +1,10 @@
+[project]
+epoch = 1
+
+[files]
+include = ["src/internal"]
+extend-exclude = ["tests"]
+
+# To add maintainers, run `encr maintainer add`.
+[maintainers]
+alice = ["age164lcmqa2m67awmvnju9jg9cjqeymk7pnztpyc3nyygg4tftat35qzw4ha5"]
