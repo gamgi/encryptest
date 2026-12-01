@@ -10,8 +10,8 @@ use crate::config::Files;
 
 /// Gives the files, and the source files in each directory, recursively.
 pub fn find(project_dir: &Path, paths: &[PathBuf], settings: &Files) -> Result<Vec<PathBuf>> {
-    let included = matcher(project_dir, &settings.extend_include)?;
-    let excluded = matcher(project_dir, &settings.extend_exclude)?;
+    let included = matcher(project_dir, &[&settings.include, &settings.extend_include])?;
+    let excluded = matcher(project_dir, &[&settings.exclude, &settings.extend_exclude])?;
     let mut files = Vec::new();
     for path in paths {
         if !path.is_dir() {
@@ -31,10 +31,7 @@ pub fn find(project_dir: &Path, paths: &[PathBuf], settings: &Files) -> Result<V
             .build();
         for entry in walk {
             let path = entry?.into_path();
-            let is_source = path
-                .extension()
-                .is_some_and(|ext| ext == "rs" || ext == "py");
-            if path.is_file() && (is_source || included.matched(&path, false).is_ignore()) {
+            if path.is_file() && included.matched(&path, false).is_ignore() {
                 files.push(path);
             }
         }
@@ -42,9 +39,9 @@ pub fn find(project_dir: &Path, paths: &[PathBuf], settings: &Files) -> Result<V
     Ok(files)
 }
 
-fn matcher(project_dir: &Path, patterns: &[String]) -> Result<Gitignore> {
+fn matcher(project_dir: &Path, pattern_lists: &[&Vec<String>]) -> Result<Gitignore> {
     let mut builder = GitignoreBuilder::new(project_dir);
-    for pattern in patterns {
+    for pattern in pattern_lists.iter().copied().flatten() {
         builder.add_line(None, pattern)?;
     }
     Ok(builder.build()?)
@@ -52,11 +49,9 @@ fn matcher(project_dir: &Path, patterns: &[String]) -> Result<Gitignore> {
 
 fn is_skipped(entry: &DirEntry, ignored: &[Gitignore]) -> bool {
     let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
-    let name = entry.file_name().to_string_lossy();
-    is_dir && (name.starts_with('.') || name == "target")
-        || ignored
-            .iter()
-            .any(|gitignore| gitignore.matched(entry.path(), is_dir).is_ignore())
+    ignored
+        .iter()
+        .any(|gitignore| gitignore.matched(entry.path(), is_dir).is_ignore())
 }
 
 /// Reads the `.gitignore` files of the project in the directories above `dir`.
@@ -124,6 +119,21 @@ mod tests {
         assert_eq!(
             find_in(&dir, &settings),
             [Path::new("a.pyw"), Path::new("c/d.txt")]
+        );
+    }
+
+    #[test]
+    fn include_and_exclude_replace_the_defaults() {
+        let files = ["a.rs", "b.py", "c/d.rs", "target/e.rs", ".f/g.rs"];
+        let dir = temp_project("replace", &files);
+        let settings = Files {
+            include: vec!["c/*.rs".into(), "*/e.rs".into(), "*/g.rs".into()],
+            exclude: vec!["target/".into()],
+            ..Files::default()
+        };
+        assert_eq!(
+            find_in(&dir, &settings),
+            [Path::new(".f/g.rs"), Path::new("c/d.rs")]
         );
     }
 

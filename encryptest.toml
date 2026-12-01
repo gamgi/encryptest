@@ -2,7 +2,7 @@
 epoch = 1
 
 [files]
-extend-exclude = ["tests"]
+include = ["src/example.rs"]
 
 # To add maintainers, run `encr maintainer add`.
 [maintainers]

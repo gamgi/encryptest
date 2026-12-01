@@ -30,7 +30,9 @@ impl Default for Project {
 #[derive(Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Files {
+    pub include: Vec<String>,
     pub extend_include: Vec<String>,
+    pub exclude: Vec<String>,
     pub extend_exclude: Vec<String>,
     pub respect_gitignore: bool,
 }
@@ -38,7 +40,9 @@ pub struct Files {
 impl Default for Files {
     fn default() -> Self {
         Self {
+            include: vec!["*.rs".into(), "*.py".into()],
             extend_include: Vec::new(),
+            exclude: vec![".*/".into(), "target/".into()],
             extend_exclude: Vec::new(),
             respect_gitignore: true,
         }
@@ -190,7 +194,9 @@ mod tests {
         epoch = 3                      # The epoch of the project key. The default is 1.
 
         [files]                        # Optional. These keys have the same meaning as in ruff.
+        include = ["*.rs", "*.py"]     # The default is ["*.rs", "*.py"].
         extend-include = ["*.pyw"]
+        exclude = [".*/", "target/"]   # The default is [".*/", "target/"].
         extend-exclude = ["third_party", "examples/**/test_*.py"]
         respect-gitignore = true
 
@@ -322,7 +328,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_errors() {
         for (text, key) in [
-            ("[files]\ninclude = []", "include"),
+            ("[files]\nincludes = []", "includes"),
             ("[project]\nepochs = 2", "epochs"),
             ("[encrypt]\nnotes = \"x\"", "notes"),
             ("[file]", "file"),

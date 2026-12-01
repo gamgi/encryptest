@@ -12,9 +12,9 @@ At this time, these limitations apply:
   Hardened mode is not available.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
-- Encryptest finds Rust files (`*.rs`), Python files (`*.py`) and the files in `files.extend-include`.
-  A file in `files.extend-include` must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
-  Encryptest does not examine hidden directories and `target` directories.
+- Encryptest finds the files in `files.include` and `files.extend-include`.
+  Each of these files must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
+  If you give the path of a file, encryptest uses the file also if `[files]` excludes it.
 - Encryptest reads only the `.gitignore` files in the project directory and its subdirectories.
   It does not read `.git/info/exclude` and the global gitignore file.
 - In Rust files, encryptest finds only the functions with the `#[test]` attribute.
@@ -42,7 +42,9 @@ The configuration file is `encryptest.toml`.
 epoch = 3                      # The epoch of the project key. The default is 1.
 
 [files]                        # Optional. The keys are the same as in ruff.
+include = ["*.rs", "*.py"]     # The default is ["*.rs", "*.py"].
 extend-include = ["*.pyw"]
+exclude = [".*/", "target/"]   # The default is [".*/", "target/"]: the hidden directories and the target directories.
 extend-exclude = ["third_party", "examples/**/test_*.py"]
 respect-gitignore = true
 
