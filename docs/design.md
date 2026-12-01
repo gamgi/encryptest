@@ -68,7 +68,9 @@ To keep a test in plain text, put the comment `encr-exclude` on the line before 
 `encr status --check` does not report this test.
 To keep all the tests of a file in plain text, use `files.extend-exclude`.
 
-The marker has the form `encrv<format version>e<epoch>`, for example `encrv0.1e3`.
+The marker has the form `encryptest <format version>e<epoch>`, for example `encryptest 1e3`.
+The format version is 1.
+If encryptest does not know the format version of an envelope, it does not decrypt the envelope.
 The epoch tells encryptest which project key to use for decryption.
 
 If you set `encrypt.license`, encryptest adds SPDX snippet tags around the encrypted block.
@@ -85,7 +87,7 @@ This example uses `encrypt.license = "LicenseRef-Tests"`:
 def test_example_encrypted():
     # SPDX-SnippetBegin
     # SPDX-License-Identifier: LicenseRef-Tests
-    """encrv0.1e3 - see README.md
+    """encryptest 1e3 - see README.md
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     """
     # SPDX-SnippetEnd
@@ -103,7 +105,7 @@ If the attribute has an `expected` text, the panic message contains this text:
 #[test]
 #[should_panic(expected = "overflow")]
 fn overflows() {
-    /* encrv0.1e1 - encrypted test
+    /* encryptest 1e1 - encrypted test
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     */
     panic!("test encrypted: {}", "overflow");

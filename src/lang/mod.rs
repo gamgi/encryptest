@@ -5,8 +5,6 @@ use std::{ops::Range, path::Path};
 
 use anyhow::{Result, bail};
 
-const MARKER: &str = "encrv";
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Language {
     Rust,
@@ -66,7 +64,7 @@ pub struct Test {
 /// Gives the envelope in a comment, without indentation, if the comment starts with a marker.
 pub fn envelope(comment: &str) -> Option<String> {
     let lines: Vec<&str> = comment.trim().lines().map(str::trim).collect();
-    lines.first()?.starts_with(MARKER).then(|| lines.join("\n"))
+    crate::envelope::is_marker(lines.first()?).then(|| lines.join("\n"))
 }
 
 pub fn indentation(source: &str, offset: usize) -> &str {
@@ -82,10 +80,11 @@ mod tests {
     #[test]
     fn envelope_needs_marker() {
         assert_eq!(
-            envelope(" encrv0.1e3\n  QUJD\n  ").as_deref(),
-            Some("encrv0.1e3\nQUJD")
+            envelope(" encryptest 1e3\n  QUJD\n  ").as_deref(),
+            Some("encryptest 1e3\nQUJD")
         );
         assert_eq!(envelope(" not encrypted "), None);
+        assert_eq!(envelope("encryptest is a tool"), None);
         assert_eq!(envelope(""), None);
     }
 

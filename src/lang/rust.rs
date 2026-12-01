@@ -167,12 +167,12 @@ mod tests {
 
     #[test]
     fn render_body_in_function() {
-        let body = render_body(&test("", None), "encrv0.1e3 - see README.md\nQUJD");
+        let body = render_body(&test("", None), "encryptest 1e3 - see README.md\nQUJD");
         assert_eq!(
             format!("fn a() {{{body}}}\n"),
             indoc! {"
                 fn a() {
-                    /* encrv0.1e3 - see README.md
+                    /* encryptest 1e3 - see README.md
                     QUJD
                     */
                 }
@@ -182,18 +182,18 @@ mod tests {
 
     #[test]
     fn render_body_with_should_panic() {
-        let body = render_body(&test("", Some(None)), "encrv0.1e3\nQUJD");
+        let body = render_body(&test("", Some(None)), "encryptest 1e3\nQUJD");
         assert_eq!(
             body,
-            "\n    /* encrv0.1e3\n    QUJD\n    */\n    panic!(\"test encrypted\");\n"
+            "\n    /* encryptest 1e3\n    QUJD\n    */\n    panic!(\"test encrypted\");\n"
         );
-        let body = render_body(&test("", Some(Some(r#""a \"{}\"""#))), "encrv0.1e3");
+        let body = render_body(&test("", Some(Some(r#""a \"{}\"""#))), "encryptest 1e3");
         assert!(body.ends_with("\n    panic!(\"test encrypted: {}\", \"a \\\"{}\\\"\");\n"));
     }
 
     #[test]
     fn render_then_extract() {
-        let envelope = "encrv0.1e3\nQUJD\nREVG";
+        let envelope = "encryptest 1e3\nQUJD\nREVG";
         for indent in ["", "    ", "\t"] {
             for should_panic in [None, Some(None), Some(Some(r#""*/""#))] {
                 let test = test(indent, should_panic);
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn panic_line_must_match_should_panic() {
-        let body = render_body(&test("", Some(None)), "encrv0.1e3");
+        let body = render_body(&test("", Some(None)), "encryptest 1e3");
         assert_eq!(extract_envelope(&test("", None), &body), None);
         assert_eq!(
             extract_envelope(&test("", Some(Some("\"x\""))), &body),

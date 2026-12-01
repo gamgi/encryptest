@@ -8,7 +8,7 @@ mod tests {
 
     #[test]
     fn adds() {
-        /* encrv0.1e1 - encrypted test
+        /* encryptest 1e1 - encrypted test
         YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBiTVh6cjNEaXNtalhuaHla
         Z09ReWdnYVBPbU8waFVCbCt5K2ROK05DdzF3CjdPbVVBaDRoWnpDZzcyTENZYXJu
         cy9KY1Y3OE1qYTYvdmdNNXJYeHhhYjgKLT4gJGomLWdyZWFzZSApPT9xcWUgKFZP
@@ -21,7 +21,7 @@ mod tests {
     #[test]
     #[should_panic]
     fn overflows() {
-        /* encrv0.1e1 - encrypted test
+        /* encryptest 1e1 - encrypted test
         YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB0b055cE1LKzNENk9POXdl
         SHZPVU90ZG44QnNlcFovZ1N3N0xjT1lsYVRFCkw5TjZ6VWkxWHBPNlFsU3BxS0Jt
         cjlwTUpld2g5bTFBcEQ0MUpDUFY1TUEKLT4gUT4wIS1ncmVhc2UgP3NFUiwnCkVY

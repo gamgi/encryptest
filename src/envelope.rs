@@ -1,8 +1,9 @@
 use age::x25519;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-const MARKER_PREFIX: &str = "encrv0.1e";
+const MARKER: &str = "encryptest ";
+const FORMAT: u32 = 1;
 const PAYLOAD_LINE_LENGTH: usize = 64;
 
 /// Encrypts the body to the project key, and gives the marker line and the payload lines.
@@ -13,8 +14,8 @@ pub fn encrypt(
     note: Option<&str>,
 ) -> Result<Vec<String>> {
     let marker = match note {
-        Some(note) => format!("{MARKER_PREFIX}{epoch} - {note}"),
-        None => format!("{MARKER_PREFIX}{epoch}"),
+        Some(note) => format!("{MARKER}{FORMAT}e{epoch} - {note}"),
+        None => format!("{MARKER}{FORMAT}e{epoch}"),
     };
     let payload = STANDARD.encode(age::encrypt(recipient, body.as_bytes())?);
     let payload_lines = payload
@@ -24,14 +25,35 @@ pub fn encrypt(
     Ok(std::iter::once(marker).chain(payload_lines).collect())
 }
 
+/// Tells if the line starts with a marker of any format version.
+pub fn is_marker(line: &str) -> bool {
+    line.strip_prefix(MARKER)
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Gives the epoch in the marker line of the envelope.
 pub fn epoch(envelope: &str) -> Result<u32> {
     let line = envelope.lines().next().unwrap_or_default().trim();
-    let marker = line.split_once(" - ").map_or(line, |(marker, _)| marker);
-    marker
-        .strip_prefix(MARKER_PREFIX)
-        .and_then(|epoch| epoch.parse().ok())
-        .ok_or_else(|| anyhow!("not a valid envelope marker: {line}"))
+    let invalid = || anyhow!("not a valid envelope marker: {line}");
+    let rest = line.strip_prefix(MARKER).ok_or_else(invalid)?;
+    let (format, rest) = split_number(rest).ok_or_else(invalid)?;
+    if format != FORMAT {
+        bail!("envelope format {format} is not supported by this version of encryptest: {line}");
+    }
+    let rest = rest.strip_prefix('e').ok_or_else(invalid)?;
+    match split_number(rest) {
+        Some((epoch, note)) if note.is_empty() || note.starts_with(" - ") => Ok(epoch),
+        _ => Err(invalid()),
+    }
+}
+
+/// Splits the leading ASCII digits from the text and parses them.
+fn split_number(text: &str) -> Option<(u32, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (digits, rest) = text.split_at(end);
+    Some((digits.parse().ok()?, rest))
 }
 
 pub fn decrypt(envelope: &str, identity: &x25519::Identity) -> Result<String> {
@@ -72,7 +94,7 @@ mod tests {
             Some("see README.md"),
         )
         .unwrap();
-        assert_eq!(lines[0], "encrv0.1e3 - see README.md");
+        assert_eq!(lines[0], "encryptest 1e3 - see README.md");
         assert!(
             lines[1..]
                 .iter()
@@ -87,21 +109,48 @@ mod tests {
 
     #[test]
     fn epoch_is_read_from_the_marker() {
-        assert_eq!(epoch("encrv0.1e3").unwrap(), 3);
-        assert_eq!(epoch("  encrv0.1e12 - see README.md\n  YWdl").unwrap(), 12);
+        assert_eq!(epoch("encryptest 1e3").unwrap(), 3);
+        assert_eq!(
+            epoch("  encryptest 1e12 - see README.md\n  YWdl").unwrap(),
+            12
+        );
     }
 
     #[test]
     fn bad_marker_gives_an_error() {
         for envelope in [
             "",
-            "encrv0.1e",
-            "encrv0.1ex",
-            "encrv0.2e1",
-            "encrv0.1e1-note",
+            "encryptest",
+            "encryptest 1",
+            "encryptest 1e",
+            "encryptest 1ex",
+            "encryptest 1e+3",
+            "encryptest +1e3",
+            "encryptest 1e1-note",
+            "encrv0.1e1",
             "YWdl",
         ] {
-            assert!(epoch(envelope).is_err(), "{envelope:?}");
+            let error = epoch(envelope).unwrap_err().to_string();
+            assert!(error.starts_with("not a valid envelope marker"), "{error}");
         }
+    }
+
+    #[test]
+    fn unknown_format_gives_an_error() {
+        for envelope in ["encryptest 2e1", "encryptest 2 - other fields"] {
+            let error = epoch(envelope).unwrap_err().to_string();
+            assert!(
+                error.starts_with("envelope format 2 is not supported"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn marker_needs_a_format_version() {
+        assert!(is_marker("encryptest 1e3"));
+        assert!(is_marker("encryptest 2 - other fields"));
+        assert!(!is_marker("encryptest is a tool"));
+        assert!(!is_marker("encrv0.1e3"));
     }
 }

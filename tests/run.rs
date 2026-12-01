@@ -48,7 +48,7 @@ fn encrypted_pytest_tests_pass_without_decryption() {
     let (dir, encrypted) = encrypted_fixture(&PYTHON, "plain-pytest");
     let tests = String::from_utf8_lossy(&encrypted[2]);
     assert!(
-        tests.contains("\"\"\"encrv0.1e1 - encrypted test\n"),
+        tests.contains("\"\"\"encryptest 1e1 - encrypted test\n"),
         "{tests}"
     );
     let (success, log) = run_captured(
@@ -64,7 +64,10 @@ fn encrypted_pytest_tests_pass_without_decryption() {
 fn encrypted_tests_pass_without_decryption() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "plain-run");
     let lib = String::from_utf8_lossy(&encrypted[1]);
-    assert!(lib.contains("/* encrv0.1e1 - encrypted test\n"), "{lib}");
+    assert!(
+        lib.contains("/* encryptest 1e1 - encrypted test\n"),
+        "{lib}"
+    );
     let (success, log) = run_captured(
         Command::new("cargo")
             .args(["test", "--quiet"])

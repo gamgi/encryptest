@@ -1,5 +1,5 @@
 def test_encrypted_with_note():
-    """encrv0.1e3 - see README.md
+    """encryptest 1e3 - see README.md
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     ZmFrZSBwYXlsb2Fk
     """
@@ -8,7 +8,7 @@ def test_encrypted_with_note():
 
 class TestEncrypted:
     def test_encrypted_without_note(self):
-        """encrv0.1e1
+        """encryptest 1e1
         ZmFrZSBwYXlsb2Fk
         """
         pass
@@ -18,16 +18,16 @@ class TestEncrypted:
         pass
 
     def test_marker_and_code(self):
-        """encrv0.1e1
+        """encryptest 1e1
         ZmFrZSBwYXlsb2Fk
         """
         assert True
 
     def test_two_strings(self):
-        """encrv0.1e1""" """ZmFrZSBwYXlsb2Fk"""
+        """encryptest 1e1""" """ZmFrZSBwYXlsb2Fk"""
         pass
 
     def test_no_pass(self):
-        """encrv0.1e1
+        """encryptest 1e1
         ZmFrZSBwYXlsb2Fk
         """

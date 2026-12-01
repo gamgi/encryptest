@@ -149,12 +149,12 @@ mod tests {
 
     #[test]
     fn render_body_in_function() {
-        let body = render_body(&test(""), "encrv0.1e3 - encrypted test\nQUJD");
+        let body = render_body(&test(""), "encryptest 1e3 - encrypted test\nQUJD");
         assert_eq!(
             format!("def test_a():{body}\n"),
             indoc! {r#"
                 def test_a():
-                    """encrv0.1e3 - encrypted test
+                    """encryptest 1e3 - encrypted test
                     QUJD
                     """
                     pass
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn render_then_extract() {
-        let envelope = "encrv0.1e3\nQUJD\nREVG";
+        let envelope = "encryptest 1e3\nQUJD\nREVG";
         for indent in ["", "    ", "\t"] {
             let test = test(indent);
             let body = render_body(&test, envelope);

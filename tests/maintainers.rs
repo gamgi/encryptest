@@ -133,7 +133,7 @@ fn removed_maintainer_cannot_decrypt_after_rotation() {
     encr_ok(&dir, &["encrypt", "tests/added.rs"]);
     let encrypted = fs::read_to_string(dir.join("tests/added.rs")).unwrap();
     assert!(
-        encrypted.contains("/* encrv0.1e2 - encrypted test\n"),
+        encrypted.contains("/* encryptest 1e2 - encrypted test\n"),
         "{encrypted}"
     );
 

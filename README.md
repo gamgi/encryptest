@@ -35,7 +35,7 @@ An encrypted test looks like this:
 ```rust
 #[test]
 fn example_encrypted_test() {
-    /* encrv0.1e3 - see README.md
+    /* encryptest 1e3 - see README.md
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     */
 }
