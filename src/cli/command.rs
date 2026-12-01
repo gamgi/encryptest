@@ -83,6 +83,10 @@ pub enum Command {
         )]
         output: Output,
 
+        // Guide users not to pass --key
+        #[arg(long, hide = true, value_parser = no_key_use_env)]
+        key: Option<String>,
+
         /// The test command
         #[arg(last = true, required = true, value_name = "cmd")]
         cmd: Vec<String>,
@@ -130,6 +134,14 @@ pub enum KeysCommand {
     },
 }
 
+fn no_key_use_identity(_: &str) -> Result<String, String> {
+    Err("there is no --key: give your private key file with -i/--identity".into())
+}
+
+fn no_key_use_env(_: &str) -> Result<String, String> {
+    Err("there is no --key: set ENCRYPTEST_KEY".into())
+}
+
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum Output {
     /// The result and the test counts
@@ -149,6 +161,10 @@ pub struct Identity {
         value_name = "path"
     )]
     pub path: Option<PathBuf>,
+
+    // Guide users not to pass --key
+    #[arg(long, hide = true, value_parser = no_key_use_identity)]
+    key: Option<String>,
 }
 
 /// The public keys of a maintainer

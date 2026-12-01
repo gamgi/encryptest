@@ -48,6 +48,7 @@ fn main() -> Result<()> {
                 trusted,
                 output,
                 cmd,
+                ..
             } => run::ci(&cmd, trusted, output).and_then(|code| match code {
                 0 => Ok(()),
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
