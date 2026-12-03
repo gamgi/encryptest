@@ -3,7 +3,10 @@
 [![Build status](https://github.com/gamgi/encryptest/actions/workflows/ci.yml/badge.svg)](https://github.com/gamgi/encryptest/actions)
 [![AI: generated code](docs/img/ai-generated.png)](https://notbyhumans.fyi)
 
-A language-agnostic CLI tool for [encrypting tests](src/example.rs) in open-source projects to obstruct code laundering.
+A language-agnostic CLI tool for [encrypting tests](src/example.rs) in open-source projects to obstruct clean-room license laundering.
+
+Your tests are a compact specification for a clean-room recreation of your software project.
+Encrypting them may obstruct code laundering (but won't guarantee anything).
 
 **With Encryptest you can commit encrypted tests, run your CI in public, accept (limited) external contributions, and let your core maintainers read and write tests normally.**
 
@@ -22,12 +25,14 @@ cargo install encryptest  # installs the `encr` command
 
 The project maintainer initializes the repository, and encrypts the unpublished tests:
 ```shell
-# Initialize config (encryptest.toml) and maintainer key (.encryptest/keys/)
-# using --github public keys, a public --key, or a --key-file of public keys
-encr init --github <github handle>
+# Initialize configuration and maintainer key (eg. using file or GitHub public keys)
+encr init --key-file <public key path>
+encr init --github <github nick>
 
-# Encrypt tests and commit
+# Encrypt uncommited tests
 encr encrypt
+
+# Commit
 git commit -am "Encrypt tests"
 ```
 
@@ -43,11 +48,12 @@ fn example_encrypted_test() {
 
 The project maintainer can run the tests (language-agnostic):
 ```shell
+# Decrypt tests temporarily and start your runner
 encr run -- pytest
 encr run -- cargo test
 ```
 
-External contributors can't run encrypted tests locally, but a public CI can run the tests for them.
+External contributors can't run the encrypted tests locally, but a public CI can run the tests for them.
 They can still contribute code and new tests, as those are encrypted using the public project key:
 
 ```shell
@@ -64,8 +70,30 @@ Other commands never read your private keys.
 
 Your best defense is always a proper license.
 
-Encryptest can be run locally and in CI.
-There are two modes of operation:
+That said, encrypting your tests may obstruct clean-room recreation.
+Encryptest is inteded for open source projects with a public CI.
+
+### Overview
+
+Encryptest can run your tests locally and in CI (without exposing the encrypted tests).
+There are two modes of operation: trusted and hardened mode.
+
+| Threat | Trusted mode (use locally) | Hardened mode (use in CI) |
+| -- | -- | -- |
+| Accidental exposure of encrypted tests (PR) † | ☑ | ☑ |
+| Malicious code under test (PR) |  | ☑ |
+| Malicious changes to configuration files (PR) |  | ☑ |
+| Malicious code that escapes sandbox (PR) |  |  |
+| Side-channel attacks (PR) †† | N/A | partially |
+
+† The output can be redacted or aggregated.  
+†† The test summary is intended to leak as few bits of information as is practical.
+
+Encryptest can't protect you from:
+* Malicious code that escapes sandbox (PR)
+* Faked test results (PR)
+* Incorrectly configured CI
+* Former maintainers
 
 ### Trusted mode
 
@@ -74,11 +102,6 @@ Intended for running trusted contributions in a CI with public logs.
 
 In this mode, `encr ci` replaces the test output (stdout, stderr) with a summary (test counts, or only pass/fail) (see [Output](docs/design.md#output)).
 Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encrypted data until the next `encr` command restores it.
-
-Does not protect against:
-* Malicious code under test (see [hardened mode](#hardened-mode))
-* Malicious or former maintainers
-* Malicious changes to encryptest configuration files
 
 ### Hardened mode
 
@@ -93,12 +116,17 @@ Network access is blocked by default.
 Security settings (mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
 This way, a pull request can't weaken them.
 
+Protects from:
+* Accidental exposure of encrypted tests
+* Malicious code under test
+
 Does not protect against:
 * Sandbox escaping
 * Malicious or former maintainers
 * Pull request code that runs outside the sandbox (for example in CI setup steps)
 * Leaking a few bits per run through the test results
 * Faked test results (run the tests locally before merging)
+* Incorrectly configured CI
 
 ## Tips
 
