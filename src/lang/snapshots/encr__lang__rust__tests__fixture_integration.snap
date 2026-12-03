@@ -2,13 +2,21 @@
 source: src/lang/rust.rs
 expression: "describe(include_str!(\"../../tests/fixtures/rust/tests/integration.rs\"))"
 ---
-adds_from_outside (plain, indent "", should_panic None)
+adds_from_outside (plain, indent "", last_line Ok(None))
 
     assert_eq!(add(1, 2), 3);
 
 ---
-overflows (plain, indent "", should_panic Some(Some("\"overflow\"")))
+overflows (plain, indent "", last_line Ok(Some("panic!(\"test encrypted: {}\", \"overflow\");")))
 
     let _ = add(i32::MAX, 1);
+
+---
+returns_result (plain, indent "", last_line Ok(Some("Ok(())")))
+
+    if add(1, 1) != 2 {
+        return Err("wrong sum".to_string());
+    }
+    Ok(())
 
 ---

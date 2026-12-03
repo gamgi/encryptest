@@ -133,7 +133,7 @@ It runs on Unix only, and many commands in this README are not available yet (se
 <summary>Click here for the feature checklist</summary>
 
 General:
-- [ ] Support for Rust
+- [x] Support for Rust
 - [x] Support for Python
 - [ ] Support for Javascript and Typescript
 - [ ] Support for most common languages

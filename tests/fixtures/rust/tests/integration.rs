@@ -10,3 +10,11 @@ fn adds_from_outside() {
 fn overflows() {
     let _ = add(i32::MAX, 1);
 }
+
+#[test]
+fn returns_result() -> Result<(), String> {
+    if add(1, 1) != 2 {
+        return Err("wrong sum".to_string());
+    }
+    Ok(())
+}

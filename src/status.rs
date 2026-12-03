@@ -83,7 +83,7 @@ mod tests {
             ),
         ];
         let (text, plain) = report(&files).unwrap();
-        assert_eq!(plain, 5);
+        assert_eq!(plain, 6);
         assert_eq!(
             text,
             indoc! {"
@@ -91,8 +91,9 @@ mod tests {
                 tests/encrypted.rs: marker_and_code
                 tests/encrypted.rs: two_comments
                 tests/encrypted.rs: panic_without_should_panic
+                tests/encrypted.rs: ok_without_return_type
                 src/lib.rs: plain
-                5 of 8 tests are not encrypted
+                6 of 10 tests are not encrypted
             "}
         );
     }

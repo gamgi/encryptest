@@ -30,7 +30,7 @@ fn exit_code_and_log(command: &mut Command) -> (Option<i32>, String) {
 fn cargo_test_shows_only_the_summary() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "ci-cargo");
     let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "cargo", "test"]));
-    let log = "decrypted 9 tests\ntests passed: 0 failed, 8 passed\n";
+    let log = "decrypted 10 tests\ntests passed: 0 failed, 9 passed\n";
     assert_eq!(result, (Some(0), log.into()));
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }
@@ -57,7 +57,7 @@ fn failed_test_shows_only_the_summary() {
     let encrypted = encrypt_fixture(&RUST, &dir);
     let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "cargo", "test"]));
     // Cargo does not run the integration tests after a failure in the unit tests.
-    let log = "decrypted 9 tests\ntests failed: 1 failed, 5 passed\n";
+    let log = "decrypted 10 tests\ntests failed: 1 failed, 5 passed\n";
     assert_eq!(result, (Some(1), log.into()));
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }

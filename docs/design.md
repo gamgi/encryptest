@@ -18,7 +18,10 @@ At this time, these limitations apply:
   If you give the path of a file, encryptest uses the file also if `[files]` excludes it.
 - Encryptest reads only the `.gitignore` files in the project directory and its subdirectories.
   It does not read `.git/info/exclude` and the global gitignore file.
-- In Rust files, encryptest finds only the functions with the `#[test]` attribute.
+- In Rust files, encryptest finds only the functions with one of these attributes: `#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]` and `#[async_std::test]`.
+  Encryptest does not find the tests that macros make, for example `proptest!`.
+- A Rust test can return only `()` or a `Result`.
+  If a test returns a different type, `encr encrypt` stops with an error.
 - In Python files, encryptest finds only the test functions that pytest finds by default.
   These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[files]`, `encrypt.note` and `[maintainers]`.
@@ -115,6 +118,9 @@ fn overflows() {
     panic!("test encrypted: {}", "overflow");
 }
 ```
+
+A Rust test that returns a `Result` must give a value.
+Thus, the body of this test ends with `Ok(())`.
 
 ## Decryption
 

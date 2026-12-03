@@ -2,7 +2,7 @@
 source: src/lang/rust.rs
 expression: "describe(include_str!(\"../../tests/fixtures/rust/encrypted.rs\"))"
 ---
-encrypted_with_note (encrypted, indent "", should_panic None)
+encrypted_with_note (encrypted, indent "", last_line Ok(None))
 
     /* encryptest 1e3 - see README.md
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
@@ -10,19 +10,19 @@ encrypted_with_note (encrypted, indent "", should_panic None)
     */
 
 ---
-encrypted_without_note (encrypted, indent "    ", should_panic None)
+encrypted_without_note (encrypted, indent "    ", last_line Ok(None))
 
         /* encryptest 1e1
         ZmFrZSBwYXlsb2Fk
         */
     
 ---
-comment_without_marker (plain, indent "    ", should_panic None)
+comment_without_marker (plain, indent "    ", last_line Ok(None))
 
         /* not encrypted */
     
 ---
-marker_and_code (plain, indent "    ", should_panic None)
+marker_and_code (plain, indent "    ", last_line Ok(None))
 
         /* encryptest 1e1
         ZmFrZSBwYXlsb2Fk
@@ -30,12 +30,12 @@ marker_and_code (plain, indent "    ", should_panic None)
         assert!(true);
     
 ---
-two_comments (plain, indent "    ", should_panic None)
+two_comments (plain, indent "    ", last_line Ok(None))
 
         /* encryptest 1e1 */ /* ZmFrZSBwYXlsb2Fk */
     
 ---
-encrypted_should_panic (encrypted, indent "    ", should_panic Some(Some("\"overflow\"")))
+encrypted_should_panic (encrypted, indent "    ", last_line Ok(Some("panic!(\"test encrypted: {}\", \"overflow\");")))
 
         /* encryptest 1e1
         ZmFrZSBwYXlsb2Fk
@@ -43,11 +43,27 @@ encrypted_should_panic (encrypted, indent "    ", should_panic Some(Some("\"over
         panic!("test encrypted: {}", "overflow");
     
 ---
-panic_without_should_panic (plain, indent "    ", should_panic None)
+panic_without_should_panic (plain, indent "    ", last_line Ok(None))
 
         /* encryptest 1e1
         ZmFrZSBwYXlsb2Fk
         */
         panic!("test encrypted");
+    
+---
+encrypted_result (encrypted, indent "    ", last_line Ok(Some("Ok(())")))
+
+        /* encryptest 1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        Ok(())
+    
+---
+ok_without_return_type (plain, indent "    ", last_line Ok(None))
+
+        /* encryptest 1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        Ok(())
     
 ---

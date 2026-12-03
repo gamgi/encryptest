@@ -5,7 +5,7 @@ use std::{
 };
 
 use age::x25519;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::{
     config::{self, Files},
@@ -25,6 +25,12 @@ pub fn encrypt_source(
     replace_bodies(language, source, |test, body| {
         if language.is_encrypted(test, body) {
             return Ok(None);
+        }
+        if let Err(problem) = &test.last_line {
+            bail!(
+                "cannot encrypt test {}: {problem}. To keep this file in plain text, use files.extend-exclude",
+                test.name
+            );
         }
         let lines = envelope::encrypt(body, recipient, epoch, note)?;
         Ok(Some(language.render_body(test, &lines.join("\n"))))
@@ -123,7 +129,7 @@ fn replace_bodies(
 mod tests {
     use super::*;
 
-    const FIXTURES: [(Language, &str); 4] = [
+    const FIXTURES: [(Language, &str); 5] = [
         (
             Language::Rust,
             include_str!("../tests/fixtures/rust/src/lib.rs"),
@@ -136,8 +142,11 @@ mod tests {
             Language::Python,
             include_str!("../tests/fixtures/python/tests/test_calc.py"),
         ),
+        (Language::Rust, RUST_CASES),
         (Language::Python, PYTHON_CASES),
     ];
+
+    const RUST_CASES: &str = "#[tokio::test]\nasync fn waits() {\n    ready().await;\n}\n\n#[test]\nfn returns_result() -> Result<(), String> {\n    check()?;\n    Ok(())\n}\n";
 
     const PYTHON_CASES: &str = "async def test_async():\n    \"\"\"Docstring.\"\"\"\n    await f()\n\n@mark\nasync def test_decorated(): pass\n\nclass TestA:\n\tdef test_tabs(self):\n\t\t# Comment.\n\t\tassert x\n\t\t# Trailing comment.\n\n\tdef test_one_line(self): assert y  # Comment.\n";
 
@@ -210,5 +219,16 @@ mod tests {
         assert!(rust.is_err());
         let python = encrypt_source(Language::Python, "def test_a(:\n", &recipient, 1, None);
         assert!(python.is_err());
+    }
+
+    #[test]
+    fn unsupported_return_type_gives_an_error() {
+        let (_, recipient) = alice_project("return-type");
+        let source = "#[test_case(2 => 4)]\nfn double(x: i32) -> i32 {\n    x * 2\n}\n";
+        let error = encrypt_source(Language::Rust, source, &recipient, 1, None).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "cannot encrypt test double: the return type i32 is not supported. To keep this file in plain text, use files.extend-exclude"
+        );
     }
 }

@@ -65,7 +65,7 @@ fn collect_tests(container: Node, source: &str, tests: &mut Vec<Test>) {
                     name: name.to_string(),
                     indent: indentation(source, definition.start_byte()).to_string(),
                     body: colon.end_byte()..body().end_byte(),
-                    should_panic: None,
+                    last_line: Ok(None),
                 });
             }
             "class_definition" if name.starts_with("Test") => collect_tests(body(), source, tests),
@@ -101,7 +101,7 @@ mod tests {
             name: "test_a".into(),
             indent: indent.into(),
             body: 0..0,
-            should_panic: None,
+            last_line: Ok(None),
         }
     }
 

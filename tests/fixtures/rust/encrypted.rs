@@ -48,4 +48,20 @@ mod tests {
         */
         panic!("test encrypted");
     }
+
+    #[test]
+    fn encrypted_result() -> Result<(), String> {
+        /* encryptest 1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        Ok(())
+    }
+
+    #[test]
+    fn ok_without_return_type() {
+        /* encryptest 1e1
+        ZmFrZSBwYXlsb2Fk
+        */
+        Ok(())
+    }
 }

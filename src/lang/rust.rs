@@ -28,32 +28,36 @@ pub fn render_body(test: &Test, envelope: &str) -> String {
         body += &format!("{line}\n{inner}");
     }
     body += "*/\n";
-    if let Some(line) = panic_line(test) {
+    if let Ok(Some(line)) = &test.last_line {
         body += &format!("{inner}{line}\n");
     }
     body + &test.indent
 }
 
 pub fn extract_envelope(test: &Test, body: &str) -> Option<String> {
+    let last_line = test.last_line.as_ref().ok()?.as_deref().unwrap_or_default();
     let (comment, after) = body.trim().strip_prefix("/*")?.split_once("*/")?;
-    if comment.contains("/*") || after.trim() != panic_line(test).unwrap_or_default() {
+    if comment.contains("/*") || after.trim() != last_line {
         return None;
     }
     envelope(comment)
 }
 
-// Without decryption, a `#[should_panic]` test passes only if the body panics.
-fn panic_line(test: &Test) -> Option<String> {
-    test.should_panic.as_ref().map(|expected| match expected {
-        Some(literal) => format!("panic!(\"test encrypted: {{}}\", {literal});"),
-        None => "panic!(\"test encrypted\");".to_string(),
-    })
-}
+const TEST_ATTRIBUTES: &[&str] = &[
+    "test",
+    "tokio::test",
+    "rstest",
+    "test_case",
+    "async_std::test",
+];
 
 fn collect_tests(node: Node, source: &str, tests: &mut Vec<Test>) {
     if node.kind() == "function_item" {
         let attributes = attributes(node);
-        if attributes.iter().any(|a| &source[a.byte_range()] == "test") {
+        if attributes
+            .iter()
+            .any(|a| TEST_ATTRIBUTES.contains(&path(*a, source)))
+        {
             let name = node
                 .child_by_field_name("name")
                 .expect("function has a name");
@@ -64,7 +68,7 @@ fn collect_tests(node: Node, source: &str, tests: &mut Vec<Test>) {
                 name: source[name.byte_range()].to_string(),
                 indent: indentation(source, node.start_byte()).to_string(),
                 body: body.start_byte() + 1..body.end_byte() - 1,
-                should_panic: attributes.iter().find_map(|a| should_panic(*a, source)),
+                last_line: last_line(node, &attributes, source),
             });
             return;
         }
@@ -89,10 +93,35 @@ fn attributes(function: Node) -> Vec<Node> {
     attributes
 }
 
-/// Gives `Some` for `#[should_panic]`, with the string literal of `expected` if there is one.
-fn should_panic(attribute: Node, source: &str) -> Option<Option<String>> {
-    let path = attribute.named_child(0)?;
-    if &source[path.byte_range()] != "should_panic" {
+fn path<'a>(attribute: Node, source: &'a str) -> &'a str {
+    attribute
+        .named_child(0)
+        .map_or("", |path| &source[path.byte_range()])
+}
+
+// Without decryption, a `#[should_panic]` test passes only if the body panics,
+// and a test that returns a value must return it.
+fn last_line(function: Node, attributes: &[Node], source: &str) -> Result<Option<String>, String> {
+    if let Some(line) = attributes.iter().find_map(|a| panic_line(*a, source)) {
+        return Ok(Some(line));
+    }
+    let Some(return_type) = function.child_by_field_name("return_type") else {
+        return Ok(None);
+    };
+    let text = &source[return_type.byte_range()];
+    let type_path = text.split('<').next().unwrap().trim();
+    if type_path == "()" {
+        Ok(None)
+    } else if type_path == "Result" || type_path.ends_with("::Result") {
+        Ok(Some("Ok(())".to_string()))
+    } else {
+        Err(format!("the return type {text} is not supported"))
+    }
+}
+
+/// Gives the panic line for `#[should_panic]`, with the string literal of `expected` if there is one.
+fn panic_line(attribute: Node, source: &str) -> Option<String> {
+    if path(attribute, source) != "should_panic" {
         return None;
     }
     let is_string = |node: &Node| matches!(node.kind(), "string_literal" | "raw_string_literal");
@@ -105,7 +134,13 @@ fn should_panic(attribute: Node, source: &str) -> Option<Option<String>> {
             .find(|pair| &source[pair[0].byte_range()] == "expected" && is_string(&pair[1]))
             .map(|pair| pair[1])
     });
-    Some(expected.map(|literal| source[literal.byte_range()].to_string()))
+    Some(match expected {
+        Some(literal) => format!(
+            "panic!(\"test encrypted: {{}}\", {});",
+            &source[literal.byte_range()]
+        ),
+        None => "panic!(\"test encrypted\");".to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -123,20 +158,28 @@ mod tests {
                 "plain"
             };
             text += &format!(
-                "{} ({class}, indent {:?}, should_panic {:?})\n{body}\n---\n",
-                test.name, test.indent, test.should_panic
+                "{} ({class}, indent {:?}, last_line {:?})\n{body}\n---\n",
+                test.name, test.indent, test.last_line
             );
         }
         text
     }
 
-    fn test(indent: &str, should_panic: Option<Option<&str>>) -> Test {
+    fn test(indent: &str, last_line: Option<&str>) -> Test {
         Test {
             name: "a".into(),
             indent: indent.into(),
             body: 0..0,
-            should_panic: should_panic.map(|expected| expected.map(Into::into)),
+            last_line: Ok(last_line.map(Into::into)),
         }
+    }
+
+    fn last_lines(source: &str) -> Vec<Result<Option<String>, String>> {
+        find_tests(source)
+            .unwrap()
+            .into_iter()
+            .map(|test| test.last_line)
+            .collect()
     }
 
     #[test]
@@ -181,22 +224,21 @@ mod tests {
     }
 
     #[test]
-    fn render_body_with_should_panic() {
-        let body = render_body(&test("", Some(None)), "encryptest 1e3\nQUJD");
+    fn render_body_with_last_line() {
+        let body = render_body(&test("", Some("Ok(())")), "encryptest 1e3\nQUJD");
         assert_eq!(
             body,
-            "\n    /* encryptest 1e3\n    QUJD\n    */\n    panic!(\"test encrypted\");\n"
+            "\n    /* encryptest 1e3\n    QUJD\n    */\n    Ok(())\n"
         );
-        let body = render_body(&test("", Some(Some(r#""a \"{}\"""#))), "encryptest 1e3");
-        assert!(body.ends_with("\n    panic!(\"test encrypted: {}\", \"a \\\"{}\\\"\");\n"));
     }
 
     #[test]
     fn render_then_extract() {
         let envelope = "encryptest 1e3\nQUJD\nREVG";
+        let panic_with_comment_end = r#"panic!("test encrypted: {}", "*/");"#;
         for indent in ["", "    ", "\t"] {
-            for should_panic in [None, Some(None), Some(Some(r#""*/""#))] {
-                let test = test(indent, should_panic);
+            for last_line in [None, Some("Ok(())"), Some(panic_with_comment_end)] {
+                let test = test(indent, last_line);
                 let body = render_body(&test, envelope);
                 assert_eq!(extract_envelope(&test, &body).as_deref(), Some(envelope));
             }
@@ -228,29 +270,70 @@ mod tests {
             #[test] #[should_panic(expected = r#"y"#)] fn c() {}
             #[test] #[should_panic(expected = X)] fn d() {}
         "##};
-        let should_panic: Vec<_> = find_tests(source)
-            .unwrap()
-            .into_iter()
-            .map(|test| test.should_panic)
-            .collect();
+        let panic = |line: &str| Ok(Some(line.to_string()));
         assert_eq!(
-            should_panic,
+            last_lines(source),
             [
-                Some(None),
-                Some(Some("\"x\"".into())),
-                Some(Some("r#\"y\"#".into())),
-                Some(None)
+                panic(r#"panic!("test encrypted");"#),
+                panic(r#"panic!("test encrypted: {}", "x");"#),
+                panic(r##"panic!("test encrypted: {}", r#"y"#);"##),
+                panic(r#"panic!("test encrypted");"#),
             ]
         );
     }
 
     #[test]
-    fn panic_line_must_match_should_panic() {
-        let body = render_body(&test("", Some(None)), "encryptest 1e3");
+    fn last_line_must_match() {
+        let body = render_body(
+            &test("", Some("panic!(\"test encrypted\");")),
+            "encryptest 1e3",
+        );
         assert_eq!(extract_envelope(&test("", None), &body), None);
+        assert_eq!(extract_envelope(&test("", Some("Ok(())")), &body), None);
+    }
+
+    #[test]
+    fn test_attributes() {
+        let source = indoc! {r#"
+            #[test] fn a() {}
+            #[tokio::test(flavor = "multi_thread")] async fn b() {}
+            #[rstest] #[case(1)] #[case(2)] fn c(#[case] x: i32) {}
+            #[test_case(1, 2 ; "small")] #[test_case(3, 4)] fn d(x: i32, y: i32) {}
+            #[async_std::test] async fn e() {}
+            #[tokio::test] async fn f() { g().await; }
+            #[my::test] fn not_test() {}
+            #[tokio::main] async fn not_main() {}
+            fn not_plain() {}
+        "#};
+        let names: Vec<_> = find_tests(source)
+            .unwrap()
+            .into_iter()
+            .map(|test| test.name)
+            .collect();
+        assert_eq!(names, ["a", "b", "c", "d", "e", "f"]);
+    }
+
+    #[test]
+    fn return_types() {
+        let source = indoc! {"
+            #[test] fn a() -> Result<(), String> { Ok(()) }
+            #[test] fn b() -> anyhow::Result<()> { Ok(()) }
+            #[test] fn c() -> io::Result<()> { Ok(()) }
+            #[test] fn d() -> Result<(), Box<dyn Error>> { Ok(()) }
+            #[test] fn e() -> () {}
+            #[test_case(2 => 4)] fn double(x: i32) -> i32 { x * 2 }
+        "};
+        let ok = Ok(Some("Ok(())".to_string()));
         assert_eq!(
-            extract_envelope(&test("", Some(Some("\"x\""))), &body),
-            None
+            last_lines(source),
+            [
+                ok.clone(),
+                ok.clone(),
+                ok.clone(),
+                ok,
+                Ok(None),
+                Err("the return type i32 is not supported".to_string()),
+            ]
         );
     }
 }

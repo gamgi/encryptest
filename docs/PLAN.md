@@ -144,14 +144,12 @@ Scope:
 - Whole-file encryption for snapshots, golden files and fixtures.
 - Git diff and merge drivers for encrypted tests.
   Git calls `encr`, and encryptest does not use git to find files.
-- Rust tests with other test attributes, for example `#[tokio::test]` and `#[rstest]`.
 
 Exit criteria:
 
 - A test with `encr-exclude` stays in plain text after `encr encrypt`.
 - `encr decrypt` after `encr encrypt` gives the same bytes for a snapshot file.
 - `git diff` shows the plaintext changes of an encrypted test to a maintainer.
-- `encr encrypt` encrypts a `#[tokio::test]` test and an `#[rstest]` test, and both pass after `encr decrypt`.
 
 ## Increment 7: Hardened mode
 

@@ -57,8 +57,8 @@ pub struct Test {
     pub indent: String,
     /// The byte range of the body, without the delimiters.
     pub body: Range<usize>,
-    /// `Some` if the test must panic, with the expected message as a string literal if there is one.
-    pub should_panic: Option<Option<String>>,
+    /// The line after the encrypted block, or the reason that the test cannot be encrypted.
+    pub last_line: Result<Option<String>, String>,
 }
 
 /// Gives the envelope in a comment, without indentation, if the comment starts with a marker.
