@@ -116,18 +116,6 @@ Network access is blocked by default.
 Security settings (mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
 This way, a pull request can't weaken them.
 
-Protects from:
-* Accidental exposure of encrypted tests
-* Malicious code under test
-
-Does not protect against:
-* Sandbox escaping
-* Malicious or former maintainers
-* Pull request code that runs outside the sandbox (for example in CI setup steps)
-* Leaking a few bits per run through the test results
-* Faked test results (run the tests locally before merging)
-* Incorrectly configured CI
-
 ## Tips
 
 Check the encryption status in a git pre-commit hook:
