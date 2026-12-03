@@ -134,7 +134,7 @@ It runs on Unix only, and many commands in this README are not available yet (se
 
 General:
 - [ ] Support for Rust
-- [ ] Support for Python
+- [x] Support for Python
 - [ ] Support for Javascript and Typescript
 - [ ] Support for most common languages
 - [ ] Configurable encryption level (test body, name)

@@ -100,12 +100,35 @@ mod tests {
 
     #[test]
     fn skips_hidden_and_target_directories() {
-        let files = ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "f.py"];
+        let files = ["a/b.rs", "a/c.txt", ".git/d.rs", "target/e.rs", "test_f.py"];
         let dir = temp_project("files", &files);
         let given = [dir.clone(), dir.join("a/c.txt")];
         assert_eq!(
             find(&dir, &given, &Files::default()).unwrap(),
-            [dir.join("a/b.rs"), dir.join("f.py"), dir.join("a/c.txt")]
+            [
+                dir.join("a/b.rs"),
+                dir.join("test_f.py"),
+                dir.join("a/c.txt")
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_only_the_python_files_that_pytest_collects() {
+        let files = [
+            "app/db.py",
+            "tests/test_calc.py",
+            "tests/calc_test.py",
+            "src/lib.rs",
+        ];
+        let dir = temp_project("pytest", &files);
+        assert_eq!(
+            find_in(&dir, &Files::default()),
+            [
+                Path::new("src/lib.rs"),
+                Path::new("tests/calc_test.py"),
+                Path::new("tests/test_calc.py")
+            ]
         );
     }
 
@@ -140,17 +163,17 @@ mod tests {
     #[test]
     fn extend_exclude_skips_names_and_paths() {
         let files = [
-            "a/third_party/b.py",
+            "a/third_party/test_b.py",
             "examples/c/test_d.py",
-            "examples/e.py",
+            "examples/e_test.py",
         ];
         let dir = temp_project("exclude", &files);
         let settings = Files {
             extend_exclude: vec!["third_party".into(), "examples/**/test_*.py".into()],
             ..Files::default()
         };
-        assert_eq!(find_in(&dir, &settings), [Path::new("examples/e.py")]);
-        let excluded = dir.join("a/third_party/b.py");
+        assert_eq!(find_in(&dir, &settings), [Path::new("examples/e_test.py")]);
+        let excluded = dir.join("a/third_party/test_b.py");
         assert_eq!(
             find(&dir, std::slice::from_ref(&excluded), &settings).unwrap(),
             [excluded]
@@ -159,16 +182,22 @@ mod tests {
 
     #[test]
     fn respects_gitignore_files_in_the_project() {
-        let files = ["a.py", "b.py", "sub/c.py", "sub/d/e.py", "sub/d/f.py"];
+        let files = [
+            "a_test.py",
+            "b_test.py",
+            "sub/c_test.py",
+            "sub/d/e_test.py",
+            "sub/d/f_test.py",
+        ];
         let dir = temp_project("gitignore", &files);
-        fs::write(dir.join(".gitignore"), "b.py\n").unwrap();
-        fs::write(dir.join("sub/.gitignore"), "/c.py\nd/e.py\n").unwrap();
+        fs::write(dir.join(".gitignore"), "b_test.py\n").unwrap();
+        fs::write(dir.join("sub/.gitignore"), "/c_test.py\nd/e_test.py\n").unwrap();
         assert_eq!(
             find_in(&dir, &Files::default()),
-            [Path::new("a.py"), Path::new("sub/d/f.py")]
+            [Path::new("a_test.py"), Path::new("sub/d/f_test.py")]
         );
         let sub = find(&dir, &[dir.join("sub/d")], &Files::default()).unwrap();
-        assert_eq!(sub, [dir.join("sub/d/f.py")]);
+        assert_eq!(sub, [dir.join("sub/d/f_test.py")]);
         let settings = Files {
             respect_gitignore: false,
             ..Files::default()

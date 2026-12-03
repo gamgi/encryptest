@@ -40,7 +40,7 @@ pub struct Files {
 impl Default for Files {
     fn default() -> Self {
         Self {
-            include: vec!["*.rs".into(), "*.py".into()],
+            include: vec!["*.rs".into(), "test_*.py".into(), "*_test.py".into()],
             extend_include: Vec::new(),
             exclude: vec![".*/".into(), "target/".into()],
             extend_exclude: Vec::new(),
@@ -194,7 +194,7 @@ mod tests {
         epoch = 3                      # The epoch of the project key. The default is 1.
 
         [files]                        # Optional. These keys have the same meaning as in ruff.
-        include = ["*.rs", "*.py"]     # The default is ["*.rs", "*.py"].
+        include = ["*.rs", "test_*.py", "*_test.py"]  # The default is ["*.rs", "test_*.py", "*_test.py"].
         extend-include = ["*.pyw"]
         exclude = [".*/", "target/"]   # The default is [".*/", "target/"].
         extend-exclude = ["third_party", "examples/**/test_*.py"]
