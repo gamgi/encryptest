@@ -31,11 +31,6 @@ At this time, these limitations apply:
 - The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
   After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
-- Encryptest looks for the directory `.git` only in the project directory.
-  Thus, outside a git repository, in a git worktree and in a subdirectory of a git repository (for example a monorepo), the backup directory and the lock file are in `.encryptest/`.
-  In a git worktree, `.git` is a file and not a directory.
-  Git ignores the backup directory, but git does not ignore the file `.encryptest/lock`.
-  Thus, `git status` shows this file.
 
 ## Configuration
 
@@ -136,6 +131,22 @@ Before decryption, they save the exact bytes of each file:
 - In a git repository, the location is a subdirectory of `encryptest/` in the git directory, for example of `.git/encryptest/`.
   Each project has its own subdirectory, which contains the backup directory and the lock file of the project.
   The name of the subdirectory comes from the path of the project directory relative to the work tree.
+  Encryptest adds `/` before this path, and then it replaces each `%` with `%25` and each `/` with `%2F`.
+  Thus, the name is one file name, and each project has a different name:
+
+  ```
+  .git/encryptest/
+    %2F/           # The project at the root of the work tree.
+      backup/
+      lock
+    %2Fbackup/     # The project in the directory `backup/`.
+      backup/
+      lock
+    %2Fa%2Fb/      # The project in the directory `a/b/`.
+      backup/
+      lock
+  ```
+
   Encryptest finds the git directory as git does, also from a subdirectory and in a git worktree.
   Git does not commit the files in the git directory.
 - Outside a git repository, the location is `.encryptest/run/backup/`.

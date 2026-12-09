@@ -68,7 +68,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 2: The git directory
 
-- [ ] T6. Put the backup directory and the lock file of each project in its own subdirectory of `<git directory>/encryptest/`.
+- [x] T6. Put the backup directory and the lock file of each project in its own subdirectory of `<git directory>/encryptest/`.
   The name of the subdirectory comes from the path of the project directory relative to the work tree (see T5).
   Choose a layout where the subdirectory of one project cannot be in, or be equal to, the backup directory of a different project.
   For example, a project directory can have the name `backup`.

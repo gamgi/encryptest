@@ -3,7 +3,7 @@ use std::{
     fs::{self, File, TryLockError},
     io::{self, Read},
     os::unix::process::ExitStatusExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
         Arc,
@@ -167,12 +167,12 @@ const PARTIAL_FILE: &str = ".partial";
 
 /// Restores the files that a dead `encr run` left in the backup directory.
 pub fn restore(project_dir: &Path) -> Result<()> {
-    let backup_dir = project_dir.join(backup_dir(project_dir));
+    let backup_dir = backup_dir(project_dir)?;
     if !backup_dir.exists() {
         return Ok(());
     }
     match try_lock(&backup_dir)? {
-        Some(_lock) => restore_after_dead_run(project_dir),
+        Some(_lock) => restore_after_dead_run(project_dir, &backup_dir),
         None => Ok(()),
     }
 }
@@ -185,12 +185,12 @@ fn with_changed_files<T>(
     mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
     f: impl FnOnce(usize) -> Result<T>,
 ) -> Result<T> {
-    let backup_dir = project_dir.join(backup_dir(project_dir));
+    let backup_dir = backup_dir(project_dir)?;
     // The lock prevents a restore by another command while the files are changed.
     let Some(_lock) = try_lock(&backup_dir)? else {
         bail!("another encr run is running in this project");
     };
-    restore_after_dead_run(project_dir)?;
+    restore_after_dead_run(project_dir, &backup_dir)?;
     create_backup_dir(&backup_dir)?;
     let result =
         change_files(project_dir, settings, &backup_dir, show_files, &mut change).and_then(f);
@@ -198,11 +198,22 @@ fn with_changed_files<T>(
     result
 }
 
-fn backup_dir(project_dir: &Path) -> &'static str {
-    match project_dir.join(".git").is_dir() {
-        true => paths::GIT_BACKUP_DIR,
-        false => paths::BACKUP_DIR,
-    }
+fn backup_dir(project_dir: &Path) -> Result<PathBuf> {
+    Ok(match paths::find_git_repo(project_dir)? {
+        Some(repo) => repo
+            .git_dir
+            .join(paths::GIT_RUN_DIR)
+            .join(project_dir_name(&repo.project_path))
+            .join("backup"),
+        None => project_dir.join(paths::BACKUP_DIR),
+    })
+}
+
+/// Gives the path in the work tree as one file name, so that the directory of one project is never in the backup directory of a different project.
+fn project_dir_name(project_path: &Path) -> String {
+    format!("/{}", project_path.display())
+        .replace('%', "%25")
+        .replace('/', "%2F")
 }
 
 /// Locks the lock file next to the backup directory, or gives `None` if another process holds the lock.
@@ -220,12 +231,11 @@ fn try_lock(backup_dir: &Path) -> Result<Option<File>> {
 }
 
 /// Call this function only when you hold the lock.
-fn restore_after_dead_run(project_dir: &Path) -> Result<()> {
-    let name = backup_dir(project_dir);
-    let backup_dir = project_dir.join(name);
+fn restore_after_dead_run(project_dir: &Path, backup_dir: &Path) -> Result<()> {
     if backup_dir.exists() {
-        let count = write_back(project_dir, &backup_dir)?;
-        eprintln!("restored {count} files from {name}");
+        let count = write_back(project_dir, backup_dir)?;
+        let shown = backup_dir.strip_prefix(project_dir).unwrap_or(backup_dir);
+        eprintln!("restored {count} files from {}", shown.display());
     }
     Ok(())
 }
@@ -297,8 +307,6 @@ fn change_files(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     fn temp_project(name: &str, files: &[&str]) -> PathBuf {
@@ -360,17 +368,60 @@ mod tests {
         assert!(!dir.join(paths::BACKUP_DIR).exists());
     }
 
+    /// Runs `with_changed_files` in `project_dir` and checks that the backup of `a.rs` is in `expected_backup_dir`.
+    fn assert_backup_dir(project_dir: &Path, expected_backup_dir: &Path) {
+        with_changed_files(project_dir, &Files::default(), true, reveal, |_| {
+            assert!(expected_backup_dir.join("a.rs").exists());
+            assert!(expected_backup_dir.with_file_name("lock").exists());
+            assert!(!project_dir.join(paths::BACKUP_DIR).exists());
+            Ok(())
+        })
+        .unwrap();
+        assert!(!expected_backup_dir.exists());
+    }
+
     #[test]
     fn uses_the_git_directory() {
         let dir = temp_project("git", &["a.rs"]);
         fs::create_dir(dir.join(".git")).unwrap();
-        with_changed_files(&dir, &Files::default(), true, reveal, |_| {
-            assert!(dir.join(paths::GIT_BACKUP_DIR).join("a.rs").exists());
-            assert!(!dir.join(paths::BACKUP_DIR).exists());
-            Ok(())
-        })
+        assert_backup_dir(&dir, &dir.join(".git/encryptest/%2F/backup"));
+    }
+
+    #[test]
+    fn uses_the_git_directory_from_a_subdirectory() {
+        let dir = temp_project("git-subdir", &["sub/a.rs"]);
+        fs::create_dir(dir.join(".git")).unwrap();
+        assert_backup_dir(&dir.join("sub"), &dir.join(".git/encryptest/%2Fsub/backup"));
+    }
+
+    #[test]
+    fn uses_the_git_directory_of_a_git_file() {
+        let dir = temp_project("git-file", &["tree/a.rs"]);
+        let git_dir = dir.join("main/.git/worktrees/tree");
+        fs::create_dir_all(&git_dir).unwrap();
+        fs::write(
+            dir.join("tree/.git"),
+            "gitdir: ../main/.git/worktrees/tree\n",
+        )
         .unwrap();
-        assert!(!dir.join(paths::GIT_BACKUP_DIR).exists());
+        assert_backup_dir(&dir.join("tree"), &git_dir.join("encryptest/%2F/backup"));
+    }
+
+    #[test]
+    fn gives_each_project_in_a_work_tree_its_own_directory() {
+        let dir = temp_project("git-projects", &[]);
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        let backup_dirs = ["", "backup", "a", "a/b", "a%2Fb"].map(|path| {
+            fs::create_dir_all(dir.join(path)).unwrap();
+            backup_dir(&dir.join(path)).unwrap()
+        });
+        for (i, backup) in backup_dirs.iter().enumerate() {
+            for (j, other) in backup_dirs.iter().enumerate() {
+                assert!(
+                    i == j || (backup != other && !other.parent().unwrap().starts_with(backup))
+                );
+            }
+        }
     }
 
     #[test]
