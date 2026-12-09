@@ -11,7 +11,7 @@ macro_rules! name {
 
 pub const CONFIG_FILE: &str = concat!(name!(), ".toml");
 pub const KEYS_DIR: &str = concat!(".", name!(), "/keys");
-pub const BACKUP_DIR: &str = concat!(".", name!(), "/backup");
+pub const BACKUP_DIR: &str = concat!(".", name!(), "/run/backup");
 /// The directory in the git directory that contains a subdirectory for each project.
 pub const GIT_RUN_DIR: &str = name!();
 /// The personal key file, relative to the home directory.
