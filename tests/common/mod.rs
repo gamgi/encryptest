@@ -28,7 +28,10 @@ pub fn alice_key() -> PathBuf {
 
 pub fn encr(dir: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_encr"));
-    command.current_dir(dir);
+    command
+        .current_dir(dir)
+        .env_remove("CI")
+        .env_remove("GITHUB_EVENT_NAME");
     command
 }
 

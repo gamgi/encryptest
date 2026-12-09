@@ -28,7 +28,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Check: A unit test makes a key file, and `keys::parse_identity` reads it.
   The unit test also shows the permissions `0600`, and an error for a file that exists.
   A `trycmd` case `tests/cli/keygen.toml` shows the output of `encr keygen -o -`.
-- [ ] T2. Add the guards.
+- [x] T2. Add the guards.
   `encr run` stops with an error if the environment variable `CI` is set, and its value is not empty and not `false`.
   Thus, `CI=1` also starts the guard.
   `encr ci --trusted` stops with an error if `GITHUB_EVENT_NAME` is `pull_request_target`.
