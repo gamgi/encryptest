@@ -108,6 +108,44 @@ fn maintainers_with_different_key_types_decrypt_the_same_tests() {
 }
 
 #[test]
+fn each_maintainer_decrypts_all_epochs_after_rotate() {
+    let dir = project_of_alice("rotate");
+    encr_ok(
+        &dir,
+        &[
+            "maintainer",
+            "add",
+            "carol",
+            "--key-file",
+            &key("carol.key.pub"),
+        ],
+    );
+    let plaintext = read_files(&dir);
+    encr_ok(&dir, &["encrypt"]);
+    sync_keys_as_alice(&dir);
+
+    let log = encr_ok(&dir, &["keys", "rotate"]);
+    assert!(log.contains("rotated the project key to e2"), "{log}");
+    encr_ok(&dir, &["status", "--check"]);
+    fs::write(dir.join("tests/added.rs"), ADDED_TEST).unwrap();
+    encr_ok(&dir, &["encrypt", "tests/added.rs"]);
+    let encrypted = fs::read_to_string(dir.join("tests/added.rs")).unwrap();
+    assert!(
+        encrypted.contains("/* encryptest 1e2 - encrypted test\n"),
+        "{encrypted}"
+    );
+
+    for name in ["alice", "carol"] {
+        let copy = temp_dir(&format!("rotate-{name}"));
+        copy_dir(&dir, &copy);
+        encr_ok(&copy, &["decrypt", "-i", &key(&format!("{name}.key")), "."]);
+        assert_eq!(read_files(&copy), plaintext, "{name}");
+        let added = fs::read_to_string(copy.join("tests/added.rs")).unwrap();
+        assert_eq!(added, ADDED_TEST, "{name}");
+    }
+}
+
+#[test]
 fn removed_maintainer_cannot_decrypt_after_rotation() {
     let dir = project_of_alice("rotation");
     encr_ok(

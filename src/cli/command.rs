@@ -132,6 +132,9 @@ pub enum KeysCommand {
         #[command(flatten)]
         identity: Identity,
     },
+
+    /// Make a new project key for the current maintainers
+    Rotate,
 }
 
 fn no_key_use_identity(_: &str) -> Result<String, String> {

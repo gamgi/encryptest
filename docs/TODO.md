@@ -46,7 +46,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   This task changes only the error message.
   Files: `src/config.rs`.
   Check: A unit test in `src/config.rs` for each security setting, in the top level and in a table.
-- [ ] T4. Add `encr keys rotate`.
+- [x] T4. Add `encr keys rotate`.
   It checks the keyring without a private key, makes `e<epoch+1>` for the current maintainers and updates `project.epoch`.
   If the keyring is not correct, it stops with an error and does not change a file.
   Move the rotation code of `src/sync.rs` to a function that `encr keys sync` and `encr keys rotate` both use.

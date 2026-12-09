@@ -2,10 +2,39 @@ use std::{collections::BTreeSet, fs, path::Path};
 
 use anyhow::{Result, bail};
 
-use crate::{config, keys, paths};
+use crate::{
+    config::{self, Config},
+    keys, paths,
+};
 
 pub fn sync(identity_path: Option<&Path>) -> Result<()> {
     sync_keyring(Path::new("."), &keys::identity_path(identity_path)?)
+}
+
+pub fn rotate() -> Result<()> {
+    rotate_keyring(Path::new("."))
+}
+
+/// Rotates the project key only if the keyring has no problems that a check without a private key finds.
+fn rotate_keyring(project_dir: &Path) -> Result<()> {
+    let config_path = project_dir.join(paths::CONFIG_FILE);
+    let config = config::load(&config_path)?;
+    let problems = keys::check(project_dir, &config);
+    if !problems.is_empty() {
+        bail!(
+            "the keyring is not correct: run encr keys sync\n{}",
+            problems.join("\n")
+        );
+    }
+    create_next_epoch(project_dir, &config_path, &config)
+}
+
+fn create_next_epoch(project_dir: &Path, config_path: &Path, config: &Config) -> Result<()> {
+    let epoch = config.project.epoch + 1;
+    keys::create_epoch(project_dir, epoch, &config.maintainers)?;
+    config::set_epoch(config_path, epoch)?;
+    eprintln!("rotated the project key to e{epoch}");
+    Ok(())
 }
 
 /// Makes the keyring agree with `[maintainers]`, and rotates the project key if a name or a key was removed.
@@ -73,10 +102,7 @@ fn sync_keyring(project_dir: &Path, identity_path: &Path) -> Result<()> {
         }
     }
     if removed {
-        let epoch = config.project.epoch + 1;
-        keys::create_epoch(project_dir, epoch, &config.maintainers)?;
-        config::set_epoch(&config_path, epoch)?;
-        eprintln!("rotated the project key to e{epoch}");
+        create_next_epoch(project_dir, &config_path, &config)?;
     }
 
     let problems = keys::check(project_dir, &config::load(&config_path)?);
@@ -218,5 +244,23 @@ mod tests {
                 .contains("is not a key of a maintainer in e1")
         );
         assert_eq!(files_on_disk(&dir), before);
+    }
+
+    #[test]
+    fn keyring_with_a_problem_stops_the_rotation() {
+        let dir = project("rotate-problem", 1, &["alice"]);
+        fs::write(
+            dir.join(paths::CONFIG_FILE),
+            config_text(1, &["alice", "carol"]),
+        )
+        .unwrap();
+        let before = files_on_disk(&dir);
+        let error = rotate_keyring(&dir).unwrap_err();
+        assert!(
+            error.to_string().contains("e1/carol.age is missing"),
+            "{error}"
+        );
+        assert_eq!(files_on_disk(&dir), before);
+        assert!(!keys::epoch_dir(&dir, 2).exists());
     }
 }
