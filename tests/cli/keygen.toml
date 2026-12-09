@@ -1,0 +1,10 @@
+bin.name = "encr"
+args = ["keygen", "-o", "-"]
+stdout = '''
+# public key: age1[..]
+AGE-SECRET-KEY-1[..]
+'''
+stderr = '''
+public key: age1[..]
+keep a backup of the identity: without it, you cannot decrypt the tests
+'''

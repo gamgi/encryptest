@@ -1,8 +1,9 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
-    io::{Read, Write},
+    io::{self, Read, Write},
     iter,
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
 
@@ -31,6 +32,34 @@ pub fn parse_identity(text: &str) -> Result<x25519::Identity> {
         .ok_or_else(|| anyhow!("no key found"))?;
     line.parse()
         .map_err(|_| anyhow!("not an age key (AGE-SECRET-KEY-1...)"))
+}
+
+fn identity_file(identity: &x25519::Identity) -> String {
+    format!(
+        "# public key: {}\n{}\n",
+        identity.to_public(),
+        identity.to_string().expose_secret()
+    )
+}
+
+/// Writes a new age identity to a new file with the permissions 0600, or to stdout if the path is `-`.
+pub fn keygen(path: &Path) -> Result<()> {
+    let identity = x25519::Identity::generate();
+    let text = identity_file(&identity);
+    if path == Path::new("-") {
+        io::stdout().write_all(text.as_bytes())?;
+    } else {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+            .with_context(|| format!("cannot create {}", path.display()))?
+            .write_all(text.as_bytes())?;
+    }
+    eprintln!("public key: {}", identity.to_public());
+    eprintln!("keep a backup of the identity: without it, you cannot decrypt the tests");
+    Ok(())
 }
 
 /// Parses a public key of a maintainer.
@@ -116,14 +145,9 @@ pub fn write_maintainer_files(
     recipients: &[Box<dyn age::Recipient + Send>],
     project_key: &x25519::Identity,
 ) -> Result<()> {
-    let identity_file = format!(
-        "# public key: {}\n{}\n",
-        project_key.to_public(),
-        project_key.to_string().expose_secret()
-    );
     fs::write(
         dir.join(format!("{name}.age")),
-        encrypt_armored(recipients, identity_file.as_bytes())?,
+        encrypt_armored(recipients, identity_file(project_key).as_bytes())?,
     )?;
     fs::write(
         dir.join(format!("{name}.recipients")),
@@ -516,6 +540,23 @@ mod tests {
             check(&project_dir, &alice_and_bob_config()),
             ["e2 is not an epoch of the project"]
         );
+    }
+
+    #[test]
+    fn keygen_writes_a_new_identity_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = temp_project("keygen");
+        let path = dir.join("identity");
+        keygen(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        parse_identity(&text).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        let error = keygen(&path).unwrap_err();
+        assert!(error.to_string().starts_with("cannot create"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
     }
 
     #[test]

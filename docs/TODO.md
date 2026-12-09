@@ -15,7 +15,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 1: Tasks without dependencies
 
-- [ ] T1. Add `encr keygen -o <path>`.
+- [x] T1. Add `encr keygen -o <path>`.
   The option `-o` is necessary, and there is no default path.
   The command writes a new age identity to the file.
   `-o -` writes the identity to stdout, for example `encr keygen -o - | gh secret set ENCRYPTEST_KEY`.
@@ -54,7 +54,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Check: An end-to-end test in `tests/maintainers.rs` with two maintainers with different key types.
   After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
   A unit test in `src/sync.rs` shows that a keyring with a problem stops the rotation, and that no file changes.
-- [ ] T5. Find the git directory as git does.
+- [x] T5. Find the git directory as git does.
   Add a function that starts in the project directory and goes up to the first `.git`.
   If `.git` is a directory, the function gives this directory.
   If `.git` is a file, the function gives the directory in its `gitdir:` line.
