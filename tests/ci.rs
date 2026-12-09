@@ -118,6 +118,16 @@ fn no_key_gives_an_error() {
 }
 
 #[test]
+fn trusted_in_pull_request_target_gives_an_error() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "ci-pull-request-target");
+    let mut command = ci(&dir, &["--trusted", "--", "true"]);
+    let (code, log) = exit_code_and_log(command.env("GITHUB_EVENT_NAME", "pull_request_target"));
+    assert_eq!(code, Some(1));
+    assert!(log.contains("pull_request_target"), "{log}");
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+}
+
+#[test]
 fn no_mode_gives_an_error() {
     let (code, log) = exit_code_and_log(&mut ci(Path::new("."), &["--", "true"]));
     assert_eq!(code, Some(1));
