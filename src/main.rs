@@ -55,10 +55,14 @@ fn main() -> Result<()> {
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
                 code => std::process::exit(code),
             }),
+            Command::Keygen { output } => keys::keygen(&output),
             Command::Maintainer { command } => cli::maintainer::maintainer(&command),
             Command::Keys {
                 command: cli::command::KeysCommand::Sync { identity },
             } => sync::sync(identity.path.as_deref()),
+            Command::Keys {
+                command: cli::command::KeysCommand::Rotate,
+            } => sync::rotate(),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),

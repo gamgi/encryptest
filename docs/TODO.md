@@ -15,7 +15,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 1: Tasks without dependencies
 
-- [ ] T1. Add `encr keygen -o <path>`.
+- [x] T1. Add `encr keygen -o <path>`.
   The option `-o` is necessary, and there is no default path.
   The command writes a new age identity to the file.
   `-o -` writes the identity to stdout, for example `encr keygen -o - | gh secret set ENCRYPTEST_KEY`.
@@ -28,7 +28,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Check: A unit test makes a key file, and `keys::parse_identity` reads it.
   The unit test also shows the permissions `0600`, and an error for a file that exists.
   A `trycmd` case `tests/cli/keygen.toml` shows the output of `encr keygen -o -`.
-- [ ] T2. Add the guards.
+- [x] T2. Add the guards.
   `encr run` stops with an error if the environment variable `CI` is set, and its value is not empty and not `false`.
   Thus, `CI=1` also starts the guard.
   `encr ci --trusted` stops with an error if `GITHUB_EVENT_NAME` is `pull_request_target`.
@@ -46,7 +46,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   This task changes only the error message.
   Files: `src/config.rs`.
   Check: A unit test in `src/config.rs` for each security setting, in the top level and in a table.
-- [ ] T4. Add `encr keys rotate`.
+- [x] T4. Add `encr keys rotate`.
   It checks the keyring without a private key, makes `e<epoch+1>` for the current maintainers and updates `project.epoch`.
   If the keyring is not correct, it stops with an error and does not change a file.
   Move the rotation code of `src/sync.rs` to a function that `encr keys sync` and `encr keys rotate` both use.
@@ -54,7 +54,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Check: An end-to-end test in `tests/maintainers.rs` with two maintainers with different key types.
   After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
   A unit test in `src/sync.rs` shows that a keyring with a problem stops the rotation, and that no file changes.
-- [ ] T5. Find the git directory as git does.
+- [x] T5. Find the git directory as git does.
   Add a function that starts in the project directory and goes up to the first `.git`.
   If `.git` is a directory, the function gives this directory.
   If `.git` is a file, the function gives the directory in its `gitdir:` line.

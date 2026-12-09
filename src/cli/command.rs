@@ -92,6 +92,13 @@ pub enum Command {
         cmd: Vec<String>,
     },
 
+    /// Make a new age identity file
+    Keygen {
+        /// Write the identity to <path> (- for stdout)
+        #[arg(short = 'o', value_name = "path")]
+        output: PathBuf,
+    },
+
     /// Add or remove maintainers
     Maintainer {
         #[command(subcommand)]
@@ -132,6 +139,9 @@ pub enum KeysCommand {
         #[command(flatten)]
         identity: Identity,
     },
+
+    /// Make a new project key for the current maintainers
+    Rotate,
 }
 
 fn no_key_use_identity(_: &str) -> Result<String, String> {
