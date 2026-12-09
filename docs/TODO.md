@@ -15,7 +15,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 1: Tasks without dependencies
 
-- [ ] T1. Add `encr keygen -o <path>`.
+- [x] T1. Add `encr keygen -o <path>`.
   The option `-o` is necessary, and there is no default path.
   The command writes a new age identity to the file.
   `-o -` writes the identity to stdout, for example `encr keygen -o - | gh secret set ENCRYPTEST_KEY`.

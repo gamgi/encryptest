@@ -55,6 +55,7 @@ fn main() -> Result<()> {
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
                 code => std::process::exit(code),
             }),
+            Command::Keygen { output } => keys::keygen(&output),
             Command::Maintainer { command } => cli::maintainer::maintainer(&command),
             Command::Keys {
                 command: cli::command::KeysCommand::Sync { identity },

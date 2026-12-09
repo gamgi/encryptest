@@ -92,6 +92,13 @@ pub enum Command {
         cmd: Vec<String>,
     },
 
+    /// Make a new age identity file
+    Keygen {
+        /// Write the identity to <path> (- for stdout)
+        #[arg(short = 'o', value_name = "path")]
+        output: PathBuf,
+    },
+
     /// Add or remove maintainers
     Maintainer {
         #[command(subcommand)]
