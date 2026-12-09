@@ -65,3 +65,9 @@ Obey these rules:
   The end-to-end tests are the evidence that a command works.
   Write files with the file tools.
   Put temporary files in `target/`, and give their full paths.
+- Do not remove a git worktree.
+  This operation goes out of the sandbox.
+  The user removes the worktrees.
+- A CI job that has `ENCRYPTEST_KEY` must never run code of the commit under test before `encr ci`.
+  It must never build `encr` from that commit (see "CI" in `docs/design.md`).
+  Do not add such a job to this repository.

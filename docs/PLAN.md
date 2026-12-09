@@ -18,7 +18,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 4.
+The current increment is increment 5.
 
 ## Increment 1: Encrypt and run one Rust project (done)
 
@@ -85,7 +85,7 @@ Exit criteria:
 - `encr ci --trusted` shows the correct test counts of `cargo test` and `pytest` on the fixture projects.
 - A test command that writes two summaries gives `unknown result`.
 
-## Increment 4: Trusted CI
+## Increment 4: Trusted CI (done)
 
 Goal: A project can run encrypted tests in GitHub Actions with public logs.
 
