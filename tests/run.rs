@@ -26,6 +26,22 @@ fn run_cargo_test_restores_the_files() {
 }
 
 #[test]
+fn run_in_ci_gives_an_error() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "run-ci");
+    let (success, log) = run_captured(
+        encr(&dir)
+            .env("CI", "true")
+            .arg("run")
+            .arg("-i")
+            .arg(alice_key())
+            .args(["--", "true"]),
+    );
+    assert!(!success, "{log}");
+    assert!(log.contains("use encr ci"), "{log}");
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+}
+
+#[test]
 fn run_pytest_restores_the_files() {
     let (dir, encrypted) = encrypted_fixture(&PYTHON, "run-pytest");
     let (success, log) = run_captured(

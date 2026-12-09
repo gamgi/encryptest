@@ -29,6 +29,9 @@ use crate::{
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
+    if is_ci(env::var("CI").ok().as_deref()) {
+        bail!("CI is set: in CI, use encr ci");
+    }
     let identity_path = keys::identity_path(identity_path)?;
     let project_keys =
         crypt::project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
@@ -41,6 +44,11 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
 pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
     if !trusted {
         bail!("hardened mode is not available yet: give --trusted");
+    }
+    if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
+        bail!(
+            "--trusted is not safe in pull_request_target: the pull request can read the secrets"
+        );
     }
     let key = env::var("ENCRYPTEST_KEY").map_err(|_| anyhow!("ENCRYPTEST_KEY is not set"))?;
     let identity = keys::parse_identity(&key).map_err(|e| anyhow!("ENCRYPTEST_KEY: {e}"))?;
@@ -76,6 +84,10 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
         Outcome::Passed => 0,
         _ => 1,
     })
+}
+
+fn is_ci(value: Option<&str>) -> bool {
+    value.is_some_and(|value| !value.is_empty() && value != "false")
 }
 
 fn test_command(cmd: &[String]) -> Command {
@@ -314,6 +326,20 @@ mod tests {
         }
         let count = source.matches("secret").count();
         Ok((source.replace("secret", "plain"), count))
+    }
+
+    #[test]
+    fn is_ci_for_values_that_are_not_empty_and_not_false() {
+        for (value, expected) in [
+            (None, false),
+            (Some(""), false),
+            (Some("false"), false),
+            (Some("true"), true),
+            (Some("1"), true),
+            (Some("0"), true),
+        ] {
+            assert_eq!(is_ci(value), expected, "{value:?}");
+        }
     }
 
     #[test]

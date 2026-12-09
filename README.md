@@ -143,7 +143,7 @@ General:
 - [ ] Automatically decrypting when running tests
 - [x] Automatic restoration after interruption
 - [ ] Git integration (diff and merge drivers for encrypted tests)
-- [ ] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
+- [x] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
 
 Keys and encryption:
 - [x] Encryption and decryption using project age key

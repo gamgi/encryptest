@@ -60,6 +60,9 @@ fn main() -> Result<()> {
             Command::Keys {
                 command: cli::command::KeysCommand::Sync { identity },
             } => sync::sync(identity.path.as_deref()),
+            Command::Keys {
+                command: cli::command::KeysCommand::Rotate,
+            } => sync::rotate(),
         };
         match result {
             Err(e) if cli.repl => eprintln!("error: {e}"),
