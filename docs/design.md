@@ -133,10 +133,14 @@ Before you commit, run `encr encrypt`.
 In trusted mode, `encr run` and `encr ci` decrypt the tests on disk.
 Before decryption, they save the exact bytes of each file:
 
-- In a git repository, the location is `encryptest/backup/` in the git directory, for example `.git/encryptest/backup/`.
+- In a git repository, the location is a subdirectory of `encryptest/` in the git directory, for example of `.git/encryptest/`.
+  Each project has its own subdirectory, which contains the backup directory and the lock file of the project.
+  The name of the subdirectory comes from the path of the project directory relative to the work tree.
   Encryptest finds the git directory as git does, also from a subdirectory and in a git worktree.
   Git does not commit the files in the git directory.
-- Outside a git repository, the location is `.encryptest/backup/`.
+- Outside a git repository, the location is `.encryptest/run/backup/`.
+  The directory `.encryptest/run/` contains a `.gitignore` file with `*`.
+  Thus, git ignores the backup directory and the lock file.
 
 When the command stops, it writes the saved files back.
 This occurs on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
@@ -222,13 +226,16 @@ Before you merge a pull request, run the tests on your computer.
 The security settings are the mode, the output mode, the network access and the sandbox backend.
 Encryptest reads the security settings only from options and environment variables.
 It does not read them from `encryptest.toml`, because a pull request can change that file.
-If `encryptest.toml` contains a security setting, `encr ci` stops with an error.
+In `encryptest.toml`, the keys `mode`, `output`, `network` and `sandbox` are security settings, in each table.
+If `encryptest.toml` contains a security setting, all commands stop with an error.
+The error gives the name of the key, and tells you to give the setting as an option or as an environment variable.
 
 ### Guards
 
 Encryptest stops with an error in these conditions:
 
-- `encr run` stops if the environment variable `CI` is `true`.
+- `encr run` stops if the environment variable `CI` is set, and its value is not empty and not `false`.
+  For example, `CI=true` and `CI=1` stop `encr run`.
   In CI, use `encr ci`.
 - `encr ci --trusted` stops if the environment variable `GITHUB_EVENT_NAME` is `pull_request_target`.
   In this event, the code of the pull request can read the secrets.
@@ -267,8 +274,10 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
       alice.age          # The private key of e1, encrypted to the keys of alice.
       alice.recipients   # The keys that alice.age is encrypted to (`age -R` format).
     e2/ ...
-  backup/                # Only outside a git repository. See "Restoration" and "Limitations".
-  lock                   # Only outside a git repository. See "Restoration" and "Limitations".
+  run/                   # Only outside a git repository. See "Restoration" and "Limitations".
+    .gitignore           # Contains `*`.
+    backup/
+    lock
 ```
 
 Each `<name>.age` file is an armored age file.
@@ -295,12 +304,20 @@ The commands find the personal key in this sequence:
 1. The option `-i <path>` or `--identity <path>`.
 2. The environment variable `ENCRYPTEST_IDENTITY`, which contains a path.
 3. `~/.config/encryptest/identity`, which is an age identity file.
-   For example, `encr keygen` makes this file.
+   For example, `encr keygen -o ~/.config/encryptest/identity` makes this file.
 4. `~/.ssh/id_ed25519`, and then `~/.ssh/id_rsa`.
 
 The commands tell you which key file they use.
 If the key cannot decrypt your `.age` file, the command stops with an error.
 It does not try other keys.
+
+`encr keygen -o <path>` makes a new age identity file.
+The option `-o` is necessary.
+`-o -` writes the identity to stdout, for example `encr keygen -o - | gh secret set ENCRYPTEST_KEY`.
+The file gets the permissions `0600`.
+If the file exists, the command stops with an error.
+The command writes the public key to stderr.
+Keep a backup of the identity, because without it you cannot decrypt the tests.
 
 `encr ci` does not use a personal key.
 It uses only `ENCRYPTEST_KEY`.
