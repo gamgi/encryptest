@@ -100,6 +100,7 @@ fn check_security_settings(text: &str) -> Result<()> {
     let top: toml::Table = toml::from_str(text)?;
     let tables = top
         .iter()
+        .filter(|(name, _)| *name != "maintainers")
         .filter_map(|(name, value)| Some((format!("{name}."), value.as_table()?)));
     for (prefix, table) in std::iter::once((String::new(), &top)).chain(tables) {
         if let Some(key) = SECURITY_SETTINGS.iter().find(|k| table.contains_key(**k)) {
@@ -360,6 +361,8 @@ mod tests {
                 );
             }
         }
+        let config = parse("[maintainers]\nmode = []").unwrap();
+        assert!(config.maintainers.contains_key("mode"));
     }
 
     #[test]

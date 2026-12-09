@@ -226,7 +226,7 @@ Before you merge a pull request, run the tests on your computer.
 The security settings are the mode, the output mode, the network access and the sandbox backend.
 Encryptest reads the security settings only from options and environment variables.
 It does not read them from `encryptest.toml`, because a pull request can change that file.
-In `encryptest.toml`, the keys `mode`, `output`, `network` and `sandbox` are security settings, in each table.
+In `encryptest.toml`, the keys `mode`, `output`, `network` and `sandbox` are security settings, in each table except `[maintainers]`.
 If `encryptest.toml` contains a security setting, all commands stop with an error.
 The error gives the name of the key, and tells you to give the setting as an option or as an environment variable.
 
