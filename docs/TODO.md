@@ -80,7 +80,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `src/run.rs`, `src/paths.rs`, `docs/design.md`.
   Check: Unit tests in `src/run.rs` for a subdirectory of a git repository and for a `.git` file.
   A unit test shows that two projects in one work tree use different subdirectories, also if one project directory has the name `backup`.
-- [ ] T7. Add end-to-end tests for a git worktree and for a subdirectory of a git repository.
+- [x] T7. Add end-to-end tests for a git worktree and for a subdirectory of a git repository.
   In each test, the test command of `encr run` is `git status --porcelain --untracked-files=all`.
   Mark "Git worktree support" in `README.md`.
   Needs: T6.

@@ -179,7 +179,7 @@ Additional features:
 - [ ] Steganographic encryption
 - [ ] Fake tests
 - [ ] Post-quantum project keys (ML-KEM hybrid)
-- [ ] Git worktree support
+- [x] Git worktree support
 - [ ] Color output (for example `encr status`)
 
 </details>

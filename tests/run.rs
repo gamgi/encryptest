@@ -1,6 +1,7 @@
 mod common;
 
 use std::{
+    fs,
     os::unix::process::{CommandExt, ExitStatusExt},
     path::Path,
     process::{Command, Stdio},
@@ -138,9 +139,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// Sends the signal only to encr, and not to the command that encr runs.
 fn signal_restores_the_files(name: &str, signal: &str, number: i32) {
     let (dir, encrypted) = encrypted_fixture(&RUST, name);
-    git(&dir, &["init", "--quiet"]);
-    git(&dir, &["add", "-A"]);
-    git(&dir, &["commit", "--quiet", "-m", "encrypted"]);
+    commit_all(&dir);
     let start = Instant::now();
     let mut child = encr(&dir)
         .arg("run")
@@ -178,6 +177,65 @@ fn sigterm_restores_the_files() {
 #[test]
 fn sighup_restores_the_files() {
     signal_restores_the_files("sighup", "-HUP", 1);
+}
+
+fn commit_all(dir: &Path) {
+    git(dir, &["init", "--quiet"]);
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "--quiet", "-m", "encrypted"]);
+}
+
+/// Runs `git status` with `encr run` and checks that git shows only the decrypted test files.
+fn assert_run_shows_only_the_tests(project_dir: &Path, lock: &Path) {
+    let output = encr(project_dir)
+        .arg("run")
+        .arg("-i")
+        .arg(alice_key())
+        .args([
+            "--",
+            "git",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let status = String::from_utf8(output.stdout).unwrap();
+    let modified = status.lines().filter(|line| line.starts_with(" M "));
+    assert_eq!(modified.count(), 2, "{status}");
+    assert_eq!(status.lines().count(), 2, "{status}");
+    assert!(lock.exists());
+    assert_eq!(git(project_dir, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn run_in_a_git_worktree_changes_only_the_tests() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "worktree-main");
+    commit_all(&dir);
+    let tree = dir.with_file_name(format!("encryptest-{}-worktree", std::process::id()));
+    fs::remove_dir_all(&tree).ok();
+    git(
+        &dir,
+        &["worktree", "add", "--quiet", tree.to_str().unwrap()],
+    );
+    let tree_git_dir = dir.join(".git/worktrees").join(tree.file_name().unwrap());
+    assert_run_shows_only_the_tests(&tree, &tree_git_dir.join("encryptest/%2F/lock"));
+    assert_eq!(read_files(&RUST, &tree), encrypted);
+}
+
+#[test]
+fn run_in_a_subdirectory_of_a_git_repository_changes_only_the_tests() {
+    let (project, encrypted) = encrypted_fixture(&RUST, "subdirectory-project");
+    let repo = project.with_file_name(format!("encryptest-{}-repo", std::process::id()));
+    fs::remove_dir_all(&repo).ok();
+    fs::create_dir(&repo).unwrap();
+    let dir = repo.join("a/b");
+    fs::create_dir(repo.join("a")).unwrap();
+    fs::rename(&project, &dir).unwrap();
+    commit_all(&repo);
+    assert_run_shows_only_the_tests(&dir, &repo.join(".git/encryptest/%2Fa%2Fb/lock"));
+    assert_eq!(read_files(&RUST, &dir), encrypted);
 }
 
 #[test]
