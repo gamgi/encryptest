@@ -104,7 +104,7 @@ Scope:
 
 Exit criteria:
 
-- A sample repository runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
+- The sample repository [gamgi/encryptest-example](https://github.com/gamgi/encryptest-example) runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
 - In a git worktree and in a subdirectory of a git repository, `git status` shows no backup file and no lock file during `encr run`, and no changes after `encr run`.
 - After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
@@ -122,7 +122,8 @@ Scope:
 - `README.md` and `docs/design.md` agree with the behavior of the tool.
 - The feature checklist in `README.md` is correct.
 - `README.md` tells the user that hardened mode is not available yet.
-  The CI example uses `encr ci --trusted` for pull requests from the same repository, and not `pull_request_target`.
+  `README.md` does not show CI usage, because trusted mode in CI is temporary.
+  "CI" in `docs/design.md` tells how to install the released `encr` with `cargo install encryptest --version <version> --locked`.
 - A `CHANGELOG.md` file.
 - `Cargo.toml` has a `description`, because crates.io requires it.
 - The crate is on crates.io, and `cargo install encryptest --locked` works.

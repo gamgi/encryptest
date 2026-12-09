@@ -254,6 +254,32 @@ Encryptest stops with an error in these conditions:
 - `encr ci --trusted` stops if the environment variable `GITHUB_EVENT_NAME` is `pull_request_target`.
   In this event, the code of the pull request can read the secrets.
 
+Encryptest cannot find the steps that ran before it in the CI job.
+Thus, the guards do not replace the rules in "CI".
+
+### CI
+
+The CI job that has `ENCRYPTEST_KEY` must obey these rules:
+
+- The `encr` binary must be trusted, because it gets the key.
+  Install a pinned version, for example with `cargo install --git <url> --rev <commit> --locked`.
+  Do not build `encr` from the commit that you test.
+- Do not run code of the commit before `encr ci` in the same job.
+  This includes a build, a setup step that reads files of the repository and an installation in the checkout directory.
+  Install all tools before the checkout.
+  A build script can change the environment of the next steps, for example with `$GITHUB_ENV` or `$GITHUB_PATH`.
+- Pin each action to a commit SHA, and pin the version of the test runner.
+- Do not use caches in this job.
+  A cache can contain files from a different run.
+- Use `encr ci --trusted` only for trusted commits.
+  A trusted commit comes from a person with write access to the repository, or a maintainer examined it.
+- Optional: put the secret in an environment that only the main branch can use.
+  Then a push to a different branch cannot read the secret.
+  But pull requests cannot run the encrypted tests.
+
+With the CI key, a person can decrypt all the tests that are encrypted at this time.
+A rotation protects only the tests that you encrypt after the rotation.
+
 ## Keys
 
 There are two types of keys:

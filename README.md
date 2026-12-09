@@ -53,17 +53,6 @@ encr run -- pytest
 encr run -- cargo test
 ```
 
-The CI has its own key, and shows only a summary of the test output:
-```shell
-# Generate the CI key, store it as a secret, and add its public key (printed to stderr) as a maintainer
-encr keygen -o - | gh secret set ENCRYPTEST_KEY
-encr maintainer add ci --key <public key>
-encr keys sync
-
-# In CI, with ENCRYPTEST_KEY set
-encr ci --trusted -- cargo test
-```
-
 External contributors can't run the encrypted tests locally, but a public CI can run the tests for them.
 They can still contribute code and new tests, as those are encrypted using the public project key:
 

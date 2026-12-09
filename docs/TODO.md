@@ -95,22 +95,21 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 3: The sample and the documentation
 
-- [ ] T9. Make the sample project `examples/sample/` and a new job in `.github/workflows/ci.yml`.
-  The job builds `encr` from the checkout with `cargo build` or `cargo run`.
-  Then it runs `encr ci --trusted` in `examples/sample/` with the secret `ENCRYPTEST_KEY`.
-  The job runs only on `push` and on pull requests from the same repository.
-  It does not run on pull requests from forks, because GitHub does not give them the secret.
-  The workflow does not use `pull_request_target`.
-  An agent does not run the `encr` binary.
-  Thus, the sample has plaintext tests, and `examples/sample/README.md` gives the steps that the user does in T10.
-  Needs: T1, T2, T3.
-  Files: `examples/sample/`, `.github/workflows/ci.yml`.
-  Check: The tests of the sample pass with the test command of the job.
-  The job has a condition that skips pull requests from forks.
-- [ ] T10. The user encrypts the sample, adds the CI key as a maintainer, adds the secret `ENCRYPTEST_KEY` to this repository and pushes.
+- [x] T9. Write the CI rules in "CI" in `docs/design.md`.
+  The CI job that has `ENCRYPTEST_KEY` must use a trusted `encr` binary, and it must not run code of the commit before `encr ci`.
+  This repository does not run `encr ci` with a secret, because its code under test is `encr`.
+  The sample repository is [gamgi/encryptest-example](https://github.com/gamgi/encryptest-example).
+  `README.md` does not show CI usage yet, because trusted mode in CI is temporary.
+  Needs: T1, T2.
+  Files: `docs/design.md`, `docs/PLAN.md`, `README.md`.
+  Check: Each `encr` command in "CI" agrees with `src/cli/command.rs`.
+- [ ] T10. The user writes the CI workflow of gamgi/encryptest-example.
+  The workflow obeys the rules in "CI" in `docs/design.md`: it installs a pinned `encr` before the checkout, uses no caches, pins the actions to a commit SHA, and runs `encr ci --trusted` on `push` to `main` and on pull requests from the same repository.
+  It does not use `pull_request_target`.
+  Then the user encrypts its tests, adds the CI key as the maintainer `ci`, adds the secret `ENCRYPTEST_KEY` to that repository and pushes.
   An agent cannot do this task.
   Needs: T9.
-  Check: The GitHub Actions log of the sample job shows the summary of `encr ci --trusted`.
+  Check: The GitHub Actions log shows the summary of `encr ci --trusted`.
   A search of the log for each line of a test body finds nothing.
 - [x] T11. Make "Limitations" in `docs/design.md` and "Feature completeness" in `README.md` agree with the tool.
   Add `encr keygen` and `encr keys rotate` to the list of commands in "Limitations".
@@ -127,7 +126,7 @@ This is a possible order:
 1. T1, T2, T3, T4 and T5 at the same time.
 2. T6.
 3. T7, T8 and T9 at the same time.
-4. T10, and then T11.
+4. T11, and then T10.
 
 These tasks change the same files:
 
