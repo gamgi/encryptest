@@ -7,9 +7,10 @@
 The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
-- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr maintainer` and `encr keys sync` are available.
-- `encr ci` operates only with `--trusted`.
-  Hardened mode is not available.
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync` and `encr keys rotate` are available.
+- Hardened mode is not available.
+  `encr run` and `encr ci` have the mode option `--trusted`, but not `--hardened`, `--network` or a sandbox backend.
+  `encr ci` stops with an error if you do not give `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds the files in `files.include` and `files.extend-include`.
@@ -18,6 +19,8 @@ At this time, these limitations apply:
   If you give the path of a file, encryptest uses the file also if `[files]` excludes it.
 - Encryptest reads only the `.gitignore` files in the project directory and its subdirectories.
   It does not read `.git/info/exclude` and the global gitignore file.
+- To find the git directory, encryptest reads only the `.git` directory or the `.git` file.
+  It does not read the environment variables `GIT_DIR`, `GIT_WORK_TREE` and `GIT_CEILING_DIRECTORIES`.
 - In Rust files, encryptest finds only the functions with one of these attributes: `#[test]`, `#[tokio::test]`, `#[rstest]`, `#[test_case]` and `#[async_std::test]`.
   Encryptest does not find the tests that macros make, for example `proptest!`.
 - A Rust test can return only `()` or a `Result`.

@@ -112,7 +112,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Needs: T9.
   Check: The GitHub Actions log of the sample job shows the summary of `encr ci --trusted`.
   A search of the log for each line of a test body finds nothing.
-- [ ] T11. Make "Limitations" in `docs/design.md` and "Feature completeness" in `README.md` agree with the tool.
+- [x] T11. Make "Limitations" in `docs/design.md` and "Feature completeness" in `README.md` agree with the tool.
   Add `encr keygen` and `encr keys rotate` to the list of commands in "Limitations".
   Add to "Limitations" that encryptest does not read `GIT_DIR`, `GIT_WORK_TREE` and `GIT_CEILING_DIRECTORIES`.
   Needs: T1 to T8.

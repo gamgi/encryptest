@@ -7,6 +7,7 @@ This file gives the conventions for the code of encryptest.
 ```
 src/
   main.rs         # Parses Cli, makes a Reader, sends each command to its handler.
+  example.rs      # The encrypted example tests that README.md links to.
   config.rs       # Reads and writes encryptest.toml. Checks the maintainer names.
   envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
   keys.rs         # The keyring: makes the project key of an epoch and unlocks it with a personal key.
@@ -34,7 +35,7 @@ tests/
   fixtures/python/ # A Python project with pytest tests, for snapshot tests and end-to-end tests.
   fixtures/keys/   # Test keys only. See "Test keys".
   cli.rs           # The trycmd harness for the encr binary.
-  cli/             # One <name>.toml file for each case, and a <name>.in directory if the case needs files.
+  cli/             # One <name>.toml file for each case, and <name>.in and <name>.out directories if the case needs files.
   common/mod.rs    # The shared helpers of run.rs and ci.rs: copy and encrypt a fixture project, run encr.
   run.rs           # End-to-end tests for encr run on a copy of each fixture project.
   ci.rs            # End-to-end tests for encr ci on a copy of each fixture project.

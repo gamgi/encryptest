@@ -26,7 +26,7 @@ cargo install encryptest  # installs the `encr` command
 The project maintainer initializes the repository, and encrypts the unpublished tests:
 ```shell
 # Initialize configuration and maintainer key (eg. using file or GitHub public keys)
-encr init --key-file <public key path>
+encr init --name <your name> --key-file <public key path>
 encr init --github <github nick>
 
 # Encrypt uncommited tests
@@ -51,6 +51,17 @@ The project maintainer can run the tests (language-agnostic):
 # Decrypt tests temporarily and start your runner
 encr run -- pytest
 encr run -- cargo test
+```
+
+The CI has its own key, and shows only a summary of the test output:
+```shell
+# Generate the CI key, store it as a secret, and add its public key (printed to stderr) as a maintainer
+encr keygen -o - | gh secret set ENCRYPTEST_KEY
+encr maintainer add ci --key <public key>
+encr keys sync
+
+# In CI, with ENCRYPTEST_KEY set
+encr ci --trusted -- cargo test
 ```
 
 External contributors can't run the encrypted tests locally, but a public CI can run the tests for them.
@@ -127,7 +138,7 @@ chmod +x .git/hooks/pre-commit
 ## Feature completeness
 
 This is experimental software.
-It runs on Unix only, and many commands in this README are not available yet (see [Limitations](docs/design.md#limitations)).
+It runs on Unix only, and some features in this README are not available yet (see [Limitations](docs/design.md#limitations)).
 
 <details>
 <summary>Click here for the feature checklist</summary>
@@ -157,6 +168,8 @@ Keys and encryption:
 - [x] Support for adding maintainer with public github key (ed25519)
 - [x] Support for adding maintainer with public github key (ssh-rsa)
 - [x] Support for removing maintainer (`encr maintainer remove <name>`)
+- [x] Generating age keys (`encr keygen`)
+- [x] Project key rotation (`encr keys rotate`, and on `encr keys sync` after removing a maintainer)
 - [ ] SSH personal keys and passphrases (local)
 - [ ] Whole-file encryption (snapshots, golden files, fixtures)
 - [ ] Encrypted test output for maintainers (`encr ci`)
