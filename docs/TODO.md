@@ -39,7 +39,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `src/run.rs`, `tests/common/mod.rs`, `tests/run.rs`, `tests/ci.rs`, `README.md`.
   Check: An end-to-end test for each guard shows the error, and the files of the fixture project do not change.
   A unit test shows which values of `CI` start the guard.
-- [ ] T3. Give a clear error if `encryptest.toml` contains a security setting.
+- [x] T3. Give a clear error if `encryptest.toml` contains a security setting.
   The keys `mode`, `output`, `network` and `sandbox` in each table are security settings.
   The error gives the name of the key, and tells the user to give the setting as an option or as an environment variable.
   All commands stop, because `deny_unknown_fields` already stops all commands on an unknown key.

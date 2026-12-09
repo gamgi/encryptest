@@ -93,7 +93,26 @@ pub fn create(path: &Path, name: &str, keys: &[String]) -> Result<()> {
     add_keys(path, name, keys)
 }
 
+const SECURITY_SETTINGS: [&str; 4] = ["mode", "output", "network", "sandbox"];
+
+// A pull request can change encryptest.toml, so the file must not change the security settings.
+fn check_security_settings(text: &str) -> Result<()> {
+    let top: toml::Table = toml::from_str(text)?;
+    let tables = top
+        .iter()
+        .filter_map(|(name, value)| Some((format!("{name}."), value.as_table()?)));
+    for (prefix, table) in std::iter::once((String::new(), &top)).chain(tables) {
+        if let Some(key) = SECURITY_SETTINGS.iter().find(|k| table.contains_key(**k)) {
+            bail!(
+                "`{prefix}{key}` is a security setting: give it as an option or as an environment variable"
+            );
+        }
+    }
+    Ok(())
+}
+
 fn parse(text: &str) -> Result<Config> {
+    check_security_settings(text)?;
     let config: Config = toml::from_str(text)?;
     for name in config.maintainers.keys() {
         check_name(name)?;
@@ -322,6 +341,24 @@ mod tests {
         for name in ["../x", "Alice"] {
             let error = parse(&format!("[maintainers]\n\"{name}\" = []")).unwrap_err();
             assert!(error.to_string().contains(name), "{error}");
+        }
+    }
+
+    #[test]
+    fn security_settings_are_errors() {
+        for key in SECURITY_SETTINGS {
+            for (text, name) in [
+                (format!("{key} = \"x\""), key.to_string()),
+                (format!("[files]\n{key} = \"x\""), format!("files.{key}")),
+            ] {
+                let error = parse(&text).unwrap_err();
+                assert_eq!(
+                    error.to_string(),
+                    format!(
+                        "`{name}` is a security setting: give it as an option or as an environment variable"
+                    )
+                );
+            }
         }
     }
 
