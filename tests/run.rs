@@ -151,7 +151,7 @@ fn signal_restores_the_files(name: &str, signal: &str, number: i32) {
     assert!(start.elapsed() < Duration::from_secs(10));
     assert_eq!(read_files(&RUST, &dir), encrypted);
     assert_eq!(git(&dir, &["status", "--porcelain"]), "");
-    assert!(!dir.join(".git/encryptest/backup").exists());
+    assert!(!dir.join(".git/encryptest/%2F/backup").exists());
 }
 
 #[test]

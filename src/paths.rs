@@ -12,8 +12,8 @@ macro_rules! name {
 pub const CONFIG_FILE: &str = concat!(name!(), ".toml");
 pub const KEYS_DIR: &str = concat!(".", name!(), "/keys");
 pub const BACKUP_DIR: &str = concat!(".", name!(), "/backup");
-/// The backup directory in a git repository.
-pub const GIT_BACKUP_DIR: &str = concat!(".git/", name!(), "/backup");
+/// The directory in the git directory that contains a subdirectory for each project.
+pub const GIT_RUN_DIR: &str = name!();
 /// The personal key file, relative to the home directory.
 pub const IDENTITY_FILE: &str = concat!(".config/", name!(), "/identity");
 /// The prefix of the environment variables: the name in upper case.
@@ -27,7 +27,6 @@ pub struct GitRepo {
 }
 
 /// Finds the first `.git` in the project directory or above it, as git does.
-#[cfg_attr(not(test), expect(dead_code, reason = "task T6 uses it in run.rs"))]
 pub fn find_git_repo(project_dir: &Path) -> Result<Option<GitRepo>> {
     let project_dir = project_dir
         .canonicalize()
