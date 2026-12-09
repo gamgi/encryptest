@@ -105,7 +105,7 @@ Scope:
 Exit criteria:
 
 - A sample repository runs `encr ci --trusted` in GitHub Actions, and the log does not contain plaintext of the tests.
-- In a git worktree and in a subdirectory of a git repository, `git status` shows no changes during and after `encr run`.
+- In a git worktree and in a subdirectory of a git repository, `git status` shows no backup file and no lock file during `encr run`, and no changes after `encr run`.
 - After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
 ## Increment 5: First public release
