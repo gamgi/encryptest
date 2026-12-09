@@ -87,7 +87,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `tests/run.rs`, `README.md`.
   Check: During `encr run`, `git status` shows no backup file and no lock file.
   After `encr run`, `git status --porcelain` gives no output.
-- [ ] T8. Outside a git repository, put `lock` and `backup/` in `.encryptest/run/`.
+- [x] T8. Outside a git repository, put `lock` and `backup/` in `.encryptest/run/`.
   This directory contains a `.gitignore` file with `*`.
   Needs: T6.
   Files: `src/run.rs`, `src/paths.rs`.

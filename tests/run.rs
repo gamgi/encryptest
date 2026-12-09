@@ -22,7 +22,7 @@ fn run_cargo_test_restores_the_files() {
     );
     assert!(success, "{log}");
     assert_eq!(read_files(&RUST, &dir), encrypted);
-    assert!(!dir.join(".encryptest/backup").exists());
+    assert!(!dir.join(".encryptest/run/backup").exists());
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn run_pytest_restores_the_files() {
     assert!(success, "{log}");
     assert!(log.contains("decrypted 9 tests"), "{log}");
     assert_eq!(read_files(&PYTHON, &dir), encrypted);
-    assert!(!dir.join(".encryptest/backup").exists());
+    assert!(!dir.join(".encryptest/run/backup").exists());
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn ctrl_c_restores_the_files() {
     let status = child.wait().unwrap();
     assert_eq!(status.code(), Some(128 + 2), "{:?}", status.signal());
     assert_eq!(read_files(&RUST, &dir), encrypted);
-    assert!(!dir.join(".encryptest/backup").exists());
+    assert!(!dir.join(".encryptest/run/backup").exists());
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -198,13 +198,13 @@ fn next_command_restores_the_files_after_sigkill() {
     child.kill().unwrap();
     child.wait().unwrap();
     assert_ne!(read_files(&RUST, &dir), encrypted);
-    assert!(dir.join(".encryptest/backup").exists());
+    assert!(dir.join(".encryptest/run/backup").exists());
     let (success, log) = run_captured(encr(&dir).arg("status"));
     assert!(success, "{log}");
     assert!(
-        log.contains("restored 2 files from .encryptest/backup"),
+        log.contains("restored 2 files from .encryptest/run/backup"),
         "{log}"
     );
     assert_eq!(read_files(&RUST, &dir), encrypted);
-    assert!(!dir.join(".encryptest/backup").exists());
+    assert!(!dir.join(".encryptest/run/backup").exists());
 }

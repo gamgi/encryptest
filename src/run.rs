@@ -191,7 +191,8 @@ fn with_changed_files<T>(
         bail!("another encr run is running in this project");
     };
     restore_after_dead_run(project_dir, &backup_dir)?;
-    create_backup_dir(&backup_dir)?;
+    fs::create_dir_all(&backup_dir)
+        .with_context(|| format!("cannot create {}", backup_dir.display()))?;
     let result =
         change_files(project_dir, settings, &backup_dir, show_files, &mut change).and_then(f);
     write_back(project_dir, &backup_dir)?;
@@ -219,7 +220,10 @@ fn project_dir_name(project_path: &Path) -> String {
 /// Locks the lock file next to the backup directory, or gives `None` if another process holds the lock.
 fn try_lock(backup_dir: &Path) -> Result<Option<File>> {
     let path = backup_dir.with_file_name("lock");
-    fs::create_dir_all(path.parent().unwrap())?;
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    // Outside a git repository, the lock file stays in the project after the run.
+    fs::write(dir.join(".gitignore"), "*\n")?;
     let file = File::create(&path).with_context(|| format!("cannot create {}", path.display()))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
@@ -246,11 +250,7 @@ fn write_back(project_dir: &Path, backup_dir: &Path) -> Result<usize> {
     for entry in WalkBuilder::new(backup_dir).standard_filters(false).build() {
         let backup = entry?.into_path();
         let relative = backup.strip_prefix(backup_dir)?;
-        if !backup.is_file()
-            || [".gitignore", PARTIAL_FILE]
-                .map(Path::new)
-                .contains(&relative)
-        {
+        if !backup.is_file() || relative == Path::new(PARTIAL_FILE) {
             continue;
         }
         // Write instead of copy: on macOS, a copy keeps the old modification time, and then cargo does not build the restored files again.
@@ -263,12 +263,6 @@ fn write_back(project_dir: &Path, backup_dir: &Path) -> Result<usize> {
     fs::remove_dir_all(backup_dir)
         .with_context(|| format!("cannot delete {}", backup_dir.display()))?;
     Ok(count)
-}
-
-fn create_backup_dir(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    fs::write(dir.join(".gitignore"), "*\n")?;
-    Ok(())
 }
 
 fn change_files(
@@ -353,7 +347,10 @@ mod tests {
                 "secret in src/b.rs"
             );
             assert!(!backup.join("c.txt").exists());
-            assert_eq!(fs::read_to_string(backup.join(".gitignore"))?, "*\n");
+            let run_dir = dir.join(".encryptest/run");
+            assert_eq!(backup, run_dir.join("backup"));
+            assert!(run_dir.join("lock").exists());
+            assert_eq!(fs::read_to_string(run_dir.join(".gitignore"))?, "*\n");
             fs::read_to_string(dir.join("src/b.rs")).map_err(Into::into)
         });
         assert_eq!(during.unwrap(), "plain in src/b.rs");
@@ -444,7 +441,6 @@ mod tests {
         let dir = temp_project(name, &[]);
         let backup = dir.join(paths::BACKUP_DIR);
         fs::create_dir_all(backup.join("src")).unwrap();
-        fs::write(backup.join(".gitignore"), "*\n").unwrap();
         fs::write(backup.join("src/a.rs"), "secret").unwrap();
         fs::write(backup.join(PARTIAL_FILE), "secr").unwrap();
         fs::create_dir_all(dir.join("src")).unwrap();
@@ -458,7 +454,6 @@ mod tests {
         restore(&dir).unwrap();
         assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "secret");
         assert!(!dir.join(paths::BACKUP_DIR).exists());
-        assert!(!dir.join(".gitignore").exists());
     }
 
     #[test]
