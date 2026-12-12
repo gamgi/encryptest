@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- Python support: test functions that pytest collects by default are encrypted.
+- More Rust test attributes: `#[tokio::test]`, `#[rstest]`, `#[test_case]` and `#[async_std::test]`.
+- SSH personal keys (`ssh-ed25519` and `ssh-rsa`).
+  For a key with a passphrase, the passphrase is read from the terminal, only once per command.
+- `encr init --key-file` and `encr init --github` to add maintainer keys from a file or from GitHub.
+- `encr maintainer add` and `encr maintainer remove`.
+- `encr keys sync` encrypts the project keys to the keys of all maintainers, and rotates the project key after a maintainer is removed.
+- `encr keys rotate` makes a new project key.
+- `encr keygen` makes a new age identity file.
+- File inclusion and exclusion with `[files]` in `encryptest.toml`, and `respect-gitignore`.
+- Integrity checks for the keyring.
+- Guards against misuse in CI: `encr run` stops in CI, and `--trusted` stops with `pull_request_target`.
+- Files are restored after SIGTERM and SIGHUP, and after SIGKILL on the next `encr` command.
+- Unchanged tests keep their ciphertext after `encr decrypt` and `encr encrypt`, so git does not show them as changed.
+- Git worktree support.
+
+### Changed
+
+- The marker of an encrypted test is now `encryptest 1e<epoch>` instead of `encrv0.1e<epoch>`.
+  Tests encrypted with 0.1.0 are not recognized; decrypt them with 0.1.0 and encrypt them again.
+- `encr encrypt` and `encr decrypt` operate on the whole project if no path is given.
+- The backup directory and the lock file are in the git directory, or in `.encryptest/run/` outside a git repository.
+- `encryptest.toml` with an unknown key or a security setting gives an error.
+- An envelope with an unknown format version is not decrypted.
+- Error messages tell what to do.
+
+## [0.1.0] - 2026-11-28
+
+### Added
+
+- First release: `encr init`, `encr encrypt`, `encr decrypt`, `encr status` and `encr run --trusted` for Rust tests, with age keys.

@@ -105,7 +105,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `README.md`, `docs/design.md`.
   Check: Each command and each item in "Limitations" agrees with the code and the tests.
   Each marked item in "Feature completeness" has a test.
-- [ ] T8. Prepare release 0.2.0.
+- [x] T8. Prepare release 0.2.0.
   Change the version in `Cargo.toml` to 0.2.0.
   Add `CHANGELOG.md` with an entry for 0.1.0 and an entry for 0.2.0.
   Version 0.1.0 is on crates.io.
