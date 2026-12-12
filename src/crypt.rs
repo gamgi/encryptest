@@ -138,8 +138,7 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
     let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
     let settings = config.files.unwrap_or_default();
     let identity_path = keys::identity_path(identity_path)?;
-    let mut project_keys =
-        project_keys(move |epoch| keys::unlock(project_dir, epoch, &identity_path));
+    let mut project_keys = project_keys(keys::unlocker(project_dir.to_path_buf(), identity_path));
     let run_dir = paths::run_dir(project_dir)?;
     let cache_dir = run_dir.join("cache");
     rewrite(
@@ -315,7 +314,7 @@ mod tests {
     #[test]
     fn decrypt_after_encrypt_gives_the_same_bytes() {
         let (dir, recipient) = alice_project("round-trip");
-        let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
+        let identity = keys::unlocker(dir.clone(), key_path("alice"))(1).unwrap();
         for (language, source) in FIXTURES {
             let (encrypted, count) = encrypt_source(
                 language,
@@ -359,9 +358,7 @@ mod tests {
         let (language, source) = FIXTURES[0];
         let (encrypted, _) =
             encrypt_source(language, source, &recipient, 1, None, &mut Vec::new()).unwrap();
-        let result = decrypt_source(language, &encrypted, |epoch| {
-            keys::unlock(&dir, epoch, &key_path("bob"))
-        });
+        let result = decrypt_source(language, &encrypted, keys::unlocker(dir, key_path("bob")));
         assert!(result.is_err());
     }
 
@@ -411,7 +408,7 @@ mod tests {
         note: Option<&str>,
     ) -> (x25519::Recipient, String, Vec<CacheEntry>) {
         let (dir, recipient) = alice_project(name);
-        let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
+        let identity = keys::unlocker(dir, key_path("alice"))(1).unwrap();
         let (encrypted, _) =
             encrypt_source(language, source, &recipient, 1, note, &mut Vec::new()).unwrap();
         let mut cache = Vec::new();
