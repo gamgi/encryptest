@@ -32,6 +32,8 @@ At this time, these limitations apply:
 - Encryptest does not use the `encr-exclude` comment.
   To keep the tests of a file in plain text, use `files.extend-exclude`.
 - The personal key must be an age identity file or an SSH key without a passphrase.
+- Encryptest does not have the cache (see "Cache").
+  After `encr decrypt` and then `encr encrypt`, each test gets a new ciphertext.
 - `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
   After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
 
@@ -126,6 +128,42 @@ Thus, the body of this test ends with `Ok(())`.
 Then you can change the test.
 Before you commit, run `encr encrypt`.
 
+### Cache
+
+Age uses new random data each time that it encrypts.
+Thus, if `encr encrypt` encrypts an unchanged test again, the ciphertext changes, and git shows the test as changed.
+To prevent this, `encr decrypt` saves data in the cache, and `encr encrypt` uses this data again.
+
+For each test that `encr decrypt` decrypts, it adds an entry to the cache.
+The entry contains the SHA-256 hash of the plaintext body, the epoch and the payload of the envelope.
+The cache has one file for each source file, at the same relative path in the directory `cache/`.
+The cache is next to the backup directory (see "Restoration").
+
+`encr encrypt` uses an entry again if these conditions are true:
+
+- The entry is in the cache file of the same source file.
+- The hash in the entry is the hash of the plaintext body.
+- The epoch in the entry is the current epoch.
+
+Then `encr encrypt` writes the marker line with the current `encrypt.note`, and the saved payload.
+It uses each entry only one time.
+Thus, two tests with the same body do not get the same ciphertext.
+A changed test, or a test of an old epoch, gets a new ciphertext.
+`encr encrypt` does not read a private key, because it does not decrypt the payload.
+
+The cache stays small and correct:
+
+- After `encr encrypt` encrypts the tests of a source file, it deletes the cache file of that source file.
+  Thus, the entries of changed tests and removed tests do not stay.
+- When `encr encrypt` without a path completes, it deletes the directory `cache/`.
+  This also deletes the cache files of the source files that you deleted or moved.
+- After a rotation, the epoch of the entries is old.
+  Thus, `encr encrypt` does not use them, and it deletes them with the cache file.
+- `encr run` and `encr ci` do not use the cache, because they write the saved files back.
+
+The cache contains a hash of each plaintext body, but not the plaintext.
+Git does not commit the cache.
+
 ### Restoration
 
 In trusted mode, `encr run` and `encr ci` decrypt the tests on disk.
@@ -141,12 +179,15 @@ Before decryption, they save the exact bytes of each file:
   .git/encryptest/
     %2F/           # The project at the root of the work tree.
       backup/
+      cache/       # See "Cache".
       lock
     %2Fbackup/     # The project in the directory `backup/`.
       backup/
+      cache/
       lock
     %2Fa%2Fb/      # The project in the directory `a/b/`.
       backup/
+      cache/
       lock
   ```
 
@@ -154,7 +195,7 @@ Before decryption, they save the exact bytes of each file:
   Git does not commit the files in the git directory.
 - Outside a git repository, the location is `.encryptest/run/backup/`.
   The directory `.encryptest/run/` contains a `.gitignore` file with `*`.
-  Thus, git ignores the backup directory and the lock file.
+  Thus, git ignores the backup directory, the cache and the lock file.
 
 When the command stops, it writes the saved files back.
 This occurs on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
@@ -317,6 +358,7 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
   run/                   # Only outside a git repository. See "Restoration" and "Limitations".
     .gitignore           # Contains `*`.
     backup/
+    cache/               # See "Cache".
     lock
 ```
 
@@ -350,6 +392,13 @@ The commands find the personal key in this sequence:
 The commands tell you which key file they use.
 If the key cannot decrypt your `.age` file, the command stops with an error.
 It does not try other keys.
+
+If the key is an SSH key with a passphrase, the command asks for the passphrase.
+It reads the passphrase from the terminal (`/dev/tty`), with echo off.
+It asks only one time.
+It does not read the passphrase from stdin, because in `encr run` stdin is for the test command.
+If there is no terminal, the command stops with an error.
+The error tells you to run the command in a terminal, or to give a key without a passphrase with `-i` or `ENCRYPTEST_IDENTITY`.
 
 `encr keygen -o <path>` makes a new age identity file.
 The option `-o` is necessary.

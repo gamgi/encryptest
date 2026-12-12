@@ -1,6 +1,7 @@
 # Plan
 
-This file gives the increments from the first working version to release 0.2 and hardened mode.
+This file gives the increments from the first working version to hardened mode.
+Increment 5 is release 0.2.
 The section "Later" gives the items that do not have an increment yet.
 `README.md` gives the features, and `docs/design.md` gives the design.
 `docs/TODO.md` gives the tasks of the current increment.
@@ -108,16 +109,22 @@ Exit criteria:
 - In a git worktree and in a subdirectory of a git repository, `git status` shows no backup file and no lock file during `encr run`, and no changes after `encr run`.
 - After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
-## Increment 5: First public release
+## Increment 5: Release 0.2
 
 Goal: Other people can install and use the tool.
+The release version is 0.2.0.
 
 Scope:
 
-- `encr encrypt` and `encr decrypt` restore the exact bytes of the original file.
+- The decrypt-encrypt cache.
+  After `encr decrypt` and then `encr encrypt`, an unchanged test keeps its ciphertext.
+  Thus, git does not show the unchanged tests as changed.
+  See "Decryption" in `docs/design.md`.
 - The error messages tell the user what to do.
 - SSH personal keys with a passphrase.
-  The commands ask for the passphrase on the terminal.
+  The commands read the passphrase from the terminal (`/dev/tty`), with echo off.
+  They do not read it from stdin, because in `encr run` stdin is for the test command.
+  If there is no terminal, the command stops with an error that tells the user what to do.
   `ENCRYPTEST_IDENTITY` and `-i` operate as before.
 - `README.md` and `docs/design.md` agree with the behavior of the tool.
 - The feature checklist in `README.md` is correct.
@@ -125,15 +132,28 @@ Scope:
   `README.md` does not show CI usage, because trusted mode in CI is temporary.
   "CI" in `docs/design.md` tells how to install the released `encr` with `cargo install encryptest --version <version> --locked`.
 - A `CHANGELOG.md` file.
-- `Cargo.toml` has a `description`, because crates.io requires it.
+- The version in `Cargo.toml` is 0.2.0.
 - The crate is on crates.io, and `cargo install encryptest --locked` works.
   The user runs `cargo publish` manually.
   An agent never runs it.
 
 Exit criteria:
 
+- An end-to-end test does `encr decrypt` and then `encr encrypt` with no change to the tests.
+  After these commands, the bytes of each file are the same as before.
+- A unit test unlocks the project key with `tests/fixtures/keys/erin.key` and a passphrase from a reader that the test supplies.
+- An end-to-end test runs `encr decrypt` with `tests/fixtures/keys/erin.key` and no terminal.
+  The command stops with an error that tells the user what to do.
+- A subagent that acts as a judge reads each error message of the tool with its context in the code.
+  For each message, the judge decides if the message tells the user what to do.
+  Each message passes, or it is changed until it passes.
+- `CHANGELOG.md` exists and has an entry for 0.2.0.
+- The version in `Cargo.toml` is 0.2.0.
+- `README.md` tells the user that hardened mode is not available yet.
+- The install line in "CI" in `docs/design.md` is `cargo install encryptest --version <version> --locked`.
+- `cargo install encryptest --locked` installs version 0.2.0 from crates.io.
 - A person who did not write the tool can follow `README.md` and encrypt the tests of a new project.
-- A maintainer with an `ssh-ed25519` key that has a passphrase can run `encr decrypt` and `encr run`.
+  The user does this check manually.
 
 ## Increment 6: Maintainer convenience
 
@@ -170,8 +190,7 @@ Exit criteria:
 
 ## Later
 
-These items are not planned for release 0.2.
-They do not have an increment yet.
+These items do not have an increment yet.
 
 - The settings `encrypt.parts` (encryption of the test names), `encrypt.style` and `encrypt.license` (SPDX snippet tags).
 - More languages: JavaScript and TypeScript, and then other common languages.
