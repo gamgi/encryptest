@@ -66,8 +66,7 @@ pub fn decrypt(paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let settings = config.files.unwrap_or_default();
     let identity_path = keys::identity_path(identity_path)?;
-    let mut project_keys =
-        project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
+    let mut project_keys = project_keys(keys::unlocker(".".into(), identity_path));
     rewrite(paths, &settings, "decrypted", |language, source| {
         decrypt_source(language, source, &mut project_keys)
     })
@@ -172,7 +171,7 @@ mod tests {
     #[test]
     fn decrypt_after_encrypt_gives_the_same_bytes() {
         let (dir, recipient) = alice_project("round-trip");
-        let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
+        let identity = keys::unlocker(dir.clone(), key_path("alice"))(1).unwrap();
         for (language, source) in FIXTURES {
             let (encrypted, count) =
                 encrypt_source(language, source, &recipient, 1, Some("note")).unwrap();
@@ -206,9 +205,7 @@ mod tests {
         let (dir, recipient) = alice_project("bob");
         let (language, source) = FIXTURES[0];
         let (encrypted, _) = encrypt_source(language, source, &recipient, 1, None).unwrap();
-        let result = decrypt_source(language, &encrypted, |epoch| {
-            keys::unlock(&dir, epoch, &key_path("bob"))
-        });
+        let result = decrypt_source(language, &encrypted, keys::unlocker(dir, key_path("bob")));
         assert!(result.is_err());
     }
 

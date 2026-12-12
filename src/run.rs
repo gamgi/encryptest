@@ -33,8 +33,7 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
         bail!("CI is set: in CI, use encr ci");
     }
     let identity_path = keys::identity_path(identity_path)?;
-    let project_keys =
-        crypt::project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
+    let project_keys = crypt::project_keys(keys::unlocker(".".into(), identity_path));
     with_decrypted_tests(project_keys, true, |_, received| {
         wait(&mut spawn(&mut test_command(cmd))?, received)
     })

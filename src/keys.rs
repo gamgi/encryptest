@@ -1,9 +1,9 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
-    io::{self, Read, Write},
+    io::{self, BufRead, Read, Write},
     iter,
-    os::unix::fs::OpenOptionsExt,
+    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -12,7 +12,7 @@ use age::{
     secrecy::ExposeSecret,
     ssh, x25519,
 };
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::{config::Config, paths};
 
@@ -75,25 +75,84 @@ pub fn parse_recipient(key: &str) -> Result<Box<dyn age::Recipient + Send>> {
     }
 }
 
-/// Tells the user which key file it uses, and reads an age identity file or an unencrypted OpenSSH private key.
-fn read_personal_key(path: &Path) -> Result<Box<dyn age::Identity>> {
+/// A private personal key and the path of its file.
+pub struct PersonalKey {
+    path: PathBuf,
+    identity: Box<dyn age::Identity>,
+}
+
+/// Reads the personal key file, and reads the passphrase of an encrypted SSH key from the terminal.
+pub fn read_personal_key(path: &Path) -> Result<PersonalKey> {
+    read_personal_key_with(path, || read_passphrase_from_tty(path))
+}
+
+/// Tells the user which key file it uses, and reads an age identity file or an OpenSSH private key.
+fn read_personal_key_with(
+    path: &Path,
+    passphrase: impl FnOnce() -> Result<String>,
+) -> Result<PersonalKey> {
     eprintln!("using key file {}", path.display());
     let text = fs::read_to_string(path)
         .with_context(|| format!("cannot read key file {}", path.display()))?;
-    if let Ok(identity) = parse_identity(&text) {
-        return Ok(Box::new(identity));
+    let identity: Box<dyn age::Identity> = match parse_identity(&text) {
+        Ok(identity) => Box::new(identity),
+        Err(_) => match ssh::Identity::from_buffer(text.as_bytes(), None) {
+            Ok(ssh::Identity::Encrypted(key)) => Box::new(ssh::Identity::from(
+                key.decrypt(passphrase()?.into())
+                    .map_err(|_| anyhow!("wrong passphrase for key file {}", path.display()))?,
+            )),
+            Ok(identity @ ssh::Identity::Unencrypted(_)) => Box::new(identity),
+            _ => bail!(
+                "cannot read key file {}: not an age key (AGE-SECRET-KEY-1...) or an SSH key",
+                path.display()
+            ),
+        },
+    };
+    Ok(PersonalKey {
+        path: path.to_path_buf(),
+        identity,
+    })
+}
+
+fn read_passphrase_from_tty(path: &Path) -> Result<String> {
+    let tty = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .map_err(|_| {
+            anyhow!(
+                "cannot read the passphrase of key file {}: run the command in a terminal, or give a key without a passphrase with -i or ENCRYPTEST_IDENTITY",
+                path.display()
+            )
+        })?;
+    write!(&tty, "passphrase for key file {}: ", path.display())?;
+    with_echo_off(&tty, || read_passphrase(io::BufReader::new(&tty)))?
+}
+
+/// Gives the first line of the reader without the line ending.
+fn read_passphrase(mut reader: impl BufRead) -> Result<String> {
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    Ok(line.trim_end_matches(['\n', '\r']).to_string())
+}
+
+/// Sets the echo of the terminal off, except for the newline, while `read` runs.
+fn with_echo_off<T>(tty: &fs::File, read: impl FnOnce() -> T) -> Result<T> {
+    let fd = tty.as_raw_fd();
+    // SAFETY: termios is a plain C struct, and tcgetattr fills it.
+    let mut original: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(fd, &mut original) } != 0 {
+        return Err(io::Error::last_os_error().into());
     }
-    match ssh::Identity::from_buffer(text.as_bytes(), None) {
-        Ok(ssh::Identity::Encrypted(_)) => Err(anyhow!(
-            "key file {} is protected with a passphrase: this is not available yet",
-            path.display()
-        )),
-        Ok(identity @ ssh::Identity::Unencrypted(_)) => Ok(Box::new(identity)),
-        _ => Err(anyhow!(
-            "cannot read key file {}: not an age key (AGE-SECRET-KEY-1...) or an SSH key",
-            path.display()
-        )),
+    let mut silent = original;
+    silent.c_lflag &= !libc::ECHO;
+    silent.c_lflag |= libc::ECHONL;
+    if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &silent) } != 0 {
+        return Err(io::Error::last_os_error().into());
     }
+    let result = read();
+    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+    Ok(result)
 }
 
 fn encrypt_armored(
@@ -255,11 +314,31 @@ pub fn public_key(project_dir: &Path, epoch: u32) -> Result<x25519::Recipient> {
         .map_err(|_| anyhow!("{} does not contain an age key (age1...)", path.display()))
 }
 
-/// Decrypts the project key of the epoch with the personal key file.
-pub fn unlock(project_dir: &Path, epoch: u32, identity_path: &Path) -> Result<x25519::Identity> {
-    let identity = read_personal_key(identity_path)?;
-    let key_name = format!("key file {}", identity_path.display());
-    unlock_with(project_dir, epoch, identity.as_ref(), &key_name)
+/// Decrypts the project key of the epoch with the personal key.
+pub fn unlock(project_dir: &Path, epoch: u32, key: &PersonalKey) -> Result<x25519::Identity> {
+    let key_name = format!("key file {}", key.path.display());
+    unlock_with(project_dir, epoch, key.identity.as_ref(), &key_name)
+}
+
+/// Gives a function that unlocks the project key of an epoch, and reads the personal key only at the first call.
+pub fn unlocker(
+    project_dir: PathBuf,
+    identity_path: PathBuf,
+) -> impl FnMut(u32) -> Result<x25519::Identity> {
+    unlock_each_epoch(project_dir, move || read_personal_key(&identity_path))
+}
+
+fn unlock_each_epoch(
+    project_dir: PathBuf,
+    mut read_key: impl FnMut() -> Result<PersonalKey>,
+) -> impl FnMut(u32) -> Result<x25519::Identity> {
+    let mut personal_key = None;
+    move |epoch| {
+        if personal_key.is_none() {
+            personal_key = Some(read_key()?);
+        }
+        unlock(&project_dir, epoch, personal_key.as_ref().unwrap())
+    }
 }
 
 /// Decrypts the project key of the epoch, or gives an error that contains `key_name`.
@@ -273,17 +352,13 @@ pub fn unlock_with(
         .ok_or_else(|| anyhow!("{key_name} is not a key of a maintainer in e{epoch}"))
 }
 
-/// Decrypts the project key of the epoch with the personal key file, if the key is a key of a maintainer.
+/// Decrypts the project key of the epoch with the personal key, if the key is a key of a maintainer.
 pub fn try_unlock(
     project_dir: &Path,
     epoch: u32,
-    identity_path: &Path,
+    key: &PersonalKey,
 ) -> Result<Option<x25519::Identity>> {
-    try_unlock_with(
-        project_dir,
-        epoch,
-        read_personal_key(identity_path)?.as_ref(),
-    )
+    try_unlock_with(project_dir, epoch, key.identity.as_ref())
 }
 
 /// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
@@ -351,6 +426,10 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/keys/{name}.key"))
     }
 
+    fn personal_key(name: &str) -> PersonalKey {
+        read_personal_key(&key_path(name)).unwrap()
+    }
+
     fn public_key_of(name: &str) -> String {
         let text = fs::read_to_string(key_path(name)).unwrap();
         parse_identity(&text).unwrap().to_public().to_string()
@@ -385,7 +464,7 @@ mod tests {
             created.to_string()
         );
         for name in ["alice", "bob"] {
-            let identity = unlock(&project_dir, 1, &key_path(name)).unwrap();
+            let identity = unlock(&project_dir, 1, &personal_key(name)).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
         }
         let recipients = fs::read_to_string(epoch_dir(&project_dir, 1).join("bob.recipients"));
@@ -403,7 +482,7 @@ mod tests {
         let created = create_epoch(&project_dir, 1, &maintainers).unwrap();
         let lines = envelope::encrypt("assert!(true);\n", &created, 1, None).unwrap();
         for name in ["alice", "carol", "dave"] {
-            let identity = unlock(&project_dir, 1, &key_path(name)).unwrap();
+            let identity = unlock(&project_dir, 1, &personal_key(name)).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
             let body = envelope::decrypt(&lines.join("\n"), &identity).unwrap();
             assert_eq!(body, "assert!(true);\n");
@@ -417,7 +496,9 @@ mod tests {
         let unknown = project_dir.join("unknown.key");
         let identity = x25519::Identity::generate();
         fs::write(&unknown, identity.to_string().expose_secret()).unwrap();
-        let error = unlock(&project_dir, 1, &unknown).err().unwrap();
+        let error = unlock(&project_dir, 1, &read_personal_key(&unknown).unwrap())
+            .err()
+            .unwrap();
         assert_eq!(
             error.to_string(),
             format!(
@@ -442,18 +523,50 @@ mod tests {
         assert!(!project_dir.join(paths::KEYS_DIR).exists());
     }
 
+    fn erin_key(typed: &str) -> Result<PersonalKey> {
+        read_personal_key_with(&key_path("erin"), || read_passphrase(typed.as_bytes()))
+    }
+
+    fn create_erin(project_dir: &Path, epoch: u32) -> x25519::Recipient {
+        let maintainers = BTreeMap::from([("erin".to_string(), vec![ssh_public_key_of("erin")])]);
+        create_epoch(project_dir, epoch, &maintainers).unwrap()
+    }
+
     #[test]
-    fn passphrase_key_gives_an_error() {
+    fn passphrase_key_unlocks_the_project_key() {
         let project_dir = temp_project("passphrase");
-        create_alice_and_bob(&project_dir);
-        let error = unlock(&project_dir, 1, &key_path("erin")).err().unwrap();
+        let created = create_erin(&project_dir, 1);
+        let identity = unlock(&project_dir, 1, &erin_key("erin\n").unwrap()).unwrap();
+        assert_eq!(identity.to_public().to_string(), created.to_string());
+    }
+
+    #[test]
+    fn wrong_passphrase_gives_an_error() {
+        let error = erin_key("wrong\n").err().unwrap();
         assert_eq!(
             error.to_string(),
             format!(
-                "key file {} is protected with a passphrase: this is not available yet",
+                "wrong passphrase for key file {}",
                 key_path("erin").display()
             )
         );
+    }
+
+    #[test]
+    fn personal_key_is_read_one_time_for_two_epochs() {
+        let project_dir = temp_project("passphrase-epochs");
+        let created = [create_erin(&project_dir, 1), create_erin(&project_dir, 2)];
+        let mut reads = 0;
+        let mut unlock_epoch = unlock_each_epoch(project_dir, || {
+            reads += 1;
+            erin_key("erin\n")
+        });
+        for (epoch, created) in [1, 2].into_iter().zip(created) {
+            let identity = unlock_epoch(epoch).unwrap();
+            assert_eq!(identity.to_public().to_string(), created.to_string());
+        }
+        drop(unlock_epoch);
+        assert_eq!(reads, 1);
     }
 
     #[test]
@@ -466,7 +579,7 @@ mod tests {
             1,
             None,
         );
-        let identity = unlock(&project_dir, 1, &key_path("alice")).unwrap();
+        let identity = unlock(&project_dir, 1, &personal_key("alice")).unwrap();
         let body = envelope::decrypt(&lines.unwrap().join("\n"), &identity).unwrap();
         assert_eq!(body, "assert!(true);\n");
     }
