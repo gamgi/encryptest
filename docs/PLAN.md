@@ -132,10 +132,12 @@ Scope:
   `README.md` does not show CI usage, because trusted mode in CI is temporary.
   "CI" in `docs/design.md` tells how to install the released `encr` with `cargo install encryptest --version <version> --locked`.
 - A `CHANGELOG.md` file.
+  Version 0.1.0 is on crates.io.
+  Thus, `CHANGELOG.md` has a short entry for 0.1.0, and the entry for 0.2.0 gives the changes after 0.1.0.
 - The version in `Cargo.toml` is 0.2.0.
 - The crate is on crates.io, and `cargo install encryptest --locked` works.
-  The user runs `cargo publish` manually.
-  An agent never runs it.
+  The user runs `cargo publish` manually, and adds the git tag `v0.2.0` manually.
+  An agent never runs `cargo publish`.
 
 Exit criteria:
 
@@ -147,7 +149,7 @@ Exit criteria:
 - A subagent that acts as a judge reads each error message of the tool with its context in the code.
   For each message, the judge decides if the message tells the user what to do.
   Each message passes, or it is changed until it passes.
-- `CHANGELOG.md` exists and has an entry for 0.2.0.
+- `CHANGELOG.md` exists and has an entry for 0.1.0 and an entry for 0.2.0.
 - The version in `Cargo.toml` is 0.2.0.
 - `README.md` tells the user that hardened mode is not available yet.
 - The install line in "CI" in `docs/design.md` is `cargo install encryptest --version <version> --locked`.

@@ -26,8 +26,12 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   The error gives the key file, and tells the user to run the command in a terminal, or to give a key without a passphrase with `-i` or `ENCRYPTEST_IDENTITY`.
   A wrong passphrase gives an error that gives the key file.
   Change the test `passphrase_key_gives_an_error` in `src/keys.rs`.
-  Needs: the answer to open question 1.
-  Files: `src/keys.rs`, `src/crypt.rs`, `src/run.rs`, `src/sync.rs`.
+  Nobody knows the passphrase of the current `tests/fixtures/keys/erin.key`.
+  Thus, make a new key with `ssh-keygen -t ed25519 -N erin -C erin`, and replace `erin.key` and `erin.key.pub`.
+  The passphrase is `erin`.
+  Write the passphrase in "Test keys" in `docs/patterns.md`.
+  The tests that use `erin.key.pub`, if there are such tests, must pass.
+  Files: `src/keys.rs`, `src/crypt.rs`, `src/run.rs`, `src/sync.rs`, `tests/fixtures/keys/erin.key`, `tests/fixtures/keys/erin.key.pub`, `docs/patterns.md`.
   Check: A unit test unlocks the project key with `tests/fixtures/keys/erin.key` and the passphrase from a reader.
   A unit test shows the error for a wrong passphrase.
   A unit test shows that the personal key is read one time for two epochs.
@@ -101,8 +105,10 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Each marked item in "Feature completeness" has a test.
 - [ ] T8. Prepare release 0.2.0.
   Change the version in `Cargo.toml` to 0.2.0.
-  Add `CHANGELOG.md` with an entry for 0.2.0.
-  The entry gives the changes that a user sees.
+  Add `CHANGELOG.md` with an entry for 0.1.0 and an entry for 0.2.0.
+  Version 0.1.0 is on crates.io.
+  The entry for 0.1.0 is short.
+  The entry for 0.2.0 gives the changes after 0.1.0 that a user sees.
   Add `CHANGELOG.md` to `include` in `Cargo.toml`.
   Needs: T7.
   Files: `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`.
@@ -120,9 +126,11 @@ An agent cannot do these tasks.
   Check: The person completes the steps without help, and the user writes down each problem.
 - [ ] T10. The user publishes the crate.
   The user runs `cargo publish --dry-run` and then `cargo publish`.
+  The user adds the git tag `v0.2.0` to the release commit.
   An agent never runs these commands.
   Needs: T8, T9.
   Check: `cargo install encryptest --locked` installs `encr` 0.2.0 from crates.io.
+  The tag `v0.2.0` exists.
 
 ### Order and shared files
 
@@ -145,16 +153,11 @@ These tasks change the same files:
   T2 changes "Limitations", T3 changes "CI", and T5 changes "Limitations".
 - T3, T5 and T7 change `README.md`.
 - T4 and T5 change `tests/common/mod.rs`.
+- T1 and T4 change `docs/patterns.md`.
+  T1 changes "Test keys", and T4 changes the structure.
 - T6 can change each file in `src/`.
   Thus, start T6 only when T1 to T5 are merged.
 
 ## Open questions
 
-1. The passphrase of `tests/fixtures/keys/erin.key` is not in the repository.
-   T1 needs it for the unit test.
-   Does the user know the passphrase?
-   If not, can a worker make a new `erin.key` and `erin.key.pub` with a known passphrase, and write the passphrase in "Test keys" in `docs/patterns.md`?
-2. Is version 0.1.0 on crates.io?
-   If yes, `CHANGELOG.md` must also have an entry for 0.1.0, and the entry for 0.2.0 gives only the changes after 0.1.0.
-3. Does the user add a git tag, for example `v0.2.0`, to the release commit?
-   If yes, add it to T10.
+None.
