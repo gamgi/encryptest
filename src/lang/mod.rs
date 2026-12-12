@@ -17,7 +17,10 @@ impl Language {
         match path.extension().and_then(|ext| ext.to_str()) {
             Some("rs") => Ok(Language::Rust),
             Some("py" | "pyw" | "pyi") => Ok(Language::Python),
-            _ => bail!("unknown language: {}", path.display()),
+            _ => bail!(
+                "{} is not a Rust or Python file: remove it from the paths or from files.include",
+                path.display()
+            ),
         }
     }
 

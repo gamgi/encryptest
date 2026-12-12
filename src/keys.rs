@@ -261,7 +261,7 @@ pub fn trimmed_keys<'a>(keys: impl IntoIterator<Item = &'a str>) -> BTreeSet<Str
         .collect()
 }
 
-/// Gives the problems of the keyring that do not need a private key, with paths relative to the keys directory.
+/// Gives the problems of the keyring that do not need a private key, with paths relative to the project directory.
 pub fn check(project_dir: &Path, config: &Config) -> Vec<String> {
     let epochs = 1..=config.project.epoch;
     let epoch_names: BTreeSet<String> = epochs.clone().map(|epoch| format!("e{epoch}")).collect();
@@ -302,6 +302,9 @@ pub fn check(project_dir: &Path, config: &Config) -> Vec<String> {
         }
     }
     problems
+        .into_iter()
+        .map(|problem| format!("{}/{problem}", paths::KEYS_DIR))
+        .collect()
 }
 
 /// Reads the public project key of the epoch.
@@ -403,7 +406,8 @@ pub fn identity_path(given: Option<&Path>) -> Result<PathBuf> {
     match given {
         Some(path) => Ok(path.to_path_buf()),
         None => {
-            let home = env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?;
+            let home = env::var_os("HOME")
+                .ok_or_else(|| anyhow!("HOME is not set: use -i <path> to give the key file"))?;
             default_identity_path(Path::new(&home))
         }
     }
@@ -611,7 +615,7 @@ mod tests {
         fs::remove_file(epoch_dir(&project_dir, 1).join("bob.recipients")).unwrap();
         assert_eq!(
             check(&project_dir, &alice_and_bob_config()),
-            ["e1/bob.recipients is missing"]
+            [format!("{}/e1/bob.recipients is missing", paths::KEYS_DIR)]
         );
     }
 
@@ -624,8 +628,14 @@ mod tests {
         assert_eq!(
             check(&project_dir, &config),
             [
-                "e1/bob.age is not a file of a maintainer",
-                "e1/bob.recipients is not a file of a maintainer"
+                format!(
+                    "{}/e1/bob.age is not a file of a maintainer",
+                    paths::KEYS_DIR
+                ),
+                format!(
+                    "{}/e1/bob.recipients is not a file of a maintainer",
+                    paths::KEYS_DIR
+                )
             ]
         );
     }
@@ -640,7 +650,10 @@ mod tests {
             .insert("bob".into(), vec![ssh_public_key_of("carol")]);
         assert_eq!(
             check(&project_dir, &config),
-            ["e1/bob.recipients does not contain the keys of bob in [maintainers]"]
+            [format!(
+                "{}/e1/bob.recipients does not contain the keys of bob in [maintainers]",
+                paths::KEYS_DIR
+            )]
         );
     }
 
@@ -651,7 +664,10 @@ mod tests {
         fs::create_dir(epoch_dir(&project_dir, 2)).unwrap();
         assert_eq!(
             check(&project_dir, &alice_and_bob_config()),
-            ["e2 is not an epoch of the project"]
+            [format!(
+                "{}/e2 is not an epoch of the project",
+                paths::KEYS_DIR
+            )]
         );
     }
 

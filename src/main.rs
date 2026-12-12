@@ -67,7 +67,7 @@ fn main() -> Result<()> {
             } => sync::rotate(),
         };
         match result {
-            Err(e) if cli.repl => eprintln!("error: {e}"),
+            Err(e) if cli.repl => eprintln!("error: {e:#}"),
             result => result?,
         }
     }

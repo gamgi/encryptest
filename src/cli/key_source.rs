@@ -22,7 +22,7 @@ pub fn public_keys(source: &KeySource) -> Result<Vec<String>> {
     }
     let keys = unique(all);
     if keys.is_empty() {
-        bail!("no public keys found");
+        bail!("no supported public keys found (age1..., ssh-ed25519 or ssh-rsa)");
     }
     Ok(keys)
 }
@@ -90,6 +90,9 @@ mod tests {
             key_file: None,
         };
         let error = public_keys(&source).unwrap_err();
-        assert_eq!(error.to_string(), "no public keys found");
+        assert_eq!(
+            error.to_string(),
+            "no supported public keys found (age1..., ssh-ed25519 or ssh-rsa)"
+        );
     }
 }

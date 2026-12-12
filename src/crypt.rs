@@ -40,7 +40,7 @@ pub fn encrypt_source(
         }
         if let Err(problem) = &test.last_line {
             bail!(
-                "cannot encrypt test {}: {problem}. To keep this file in plain text, use files.extend-exclude",
+                "cannot encrypt test {}: {problem}: to keep the file in plain text, add it to files.extend-exclude",
                 test.name
             );
         }
@@ -393,7 +393,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "cannot encrypt test double: the return type i32 is not supported. To keep this file in plain text, use files.extend-exclude"
+            "cannot encrypt test double: the return type i32 is not supported: to keep the file in plain text, add it to files.extend-exclude"
         );
     }
 

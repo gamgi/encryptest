@@ -77,6 +77,12 @@ pub enum Part {
 }
 
 pub fn load(path: &Path) -> Result<Config> {
+    if !path.exists() {
+        bail!(
+            "{} not found: run encr init, or run encr in the project directory",
+            path.display()
+        );
+    }
     fs::read_to_string(path)
         .map_err(anyhow::Error::from)
         .and_then(|text| parse(&text))
@@ -164,7 +170,12 @@ fn edit(path: &Path, change: impl FnOnce(&mut Table)) -> Result<()> {
     let maintainers = doc["maintainers"]
         .or_insert(toml_edit::table())
         .as_table_mut()
-        .context("[maintainers] is not a table")?;
+        .with_context(|| {
+            format!(
+                "{}: write [maintainers] as a table, not as an inline table",
+                path.display()
+            )
+        })?;
     change(maintainers);
     fs::write(path, doc.to_string()).with_context(|| format!("cannot write {}", path.display()))
 }

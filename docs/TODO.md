@@ -87,7 +87,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 3: Error messages and release
 
-- [ ] T6. Examine the error messages with a judge.
+- [x] T6. Examine the error messages with a judge.
   Start a subagent that acts as a judge.
   The judge reads each error message of the tool with its context in the code.
   The error messages are in `bail!`, `anyhow!`, `context` and `with_context`, and in the messages that `eprintln!` writes for an error.

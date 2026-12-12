@@ -239,7 +239,12 @@ fn write_back(project_dir: &Path, backup_dir: &Path) -> Result<usize> {
         let path = project_dir.join(relative);
         fs::read(&backup)
             .and_then(|bytes| fs::write(&path, bytes))
-            .with_context(|| format!("cannot restore {}", path.display()))?;
+            .with_context(|| {
+                format!(
+                    "cannot restore {}: fix the cause, then run encr status to restore the files",
+                    path.display()
+                )
+            })?;
         count += 1;
     }
     fs::remove_dir_all(backup_dir)
