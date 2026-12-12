@@ -36,10 +36,11 @@ tests/
   fixtures/keys/   # Test keys only. See "Test keys".
   cli.rs           # The trycmd harness for the encr binary.
   cli/             # One <name>.toml file for each case, and <name>.in and <name>.out directories if the case needs files.
-  common/mod.rs    # The shared helpers of run.rs and ci.rs: copy and encrypt a fixture project, run encr.
+  common/mod.rs    # The shared helpers of run.rs, ci.rs and crypt.rs: copy and encrypt a fixture project, run encr.
   run.rs           # End-to-end tests for encr run on a copy of each fixture project.
   ci.rs            # End-to-end tests for encr ci on a copy of each fixture project.
   maintainers.rs   # End-to-end tests for maintainers with different key types and for key rotation.
+  crypt.rs         # End-to-end tests for encr decrypt and encr encrypt in a git repository.
 ```
 
 ## CLI
@@ -115,7 +116,7 @@ A `decrypt_*` case needs a personal key.
 `tests/cli.rs` runs each of these cases with `ENCRYPTEST_IDENTITY` set to a key in `tests/fixtures/keys/`.
 To add a `decrypt_*` case, add it and its key to the list in `tests/cli.rs`.
 
-`tests/run.rs`, `tests/ci.rs` and `tests/maintainers.rs` run the `encr` binary on a copy of a fixture project.
+`tests/run.rs`, `tests/ci.rs`, `tests/maintainers.rs` and `tests/crypt.rs` run the `encr` binary on a copy of a fixture project.
 `tests/run.rs` and `tests/ci.rs` run the Python tests with `uv run --no-project --with pytest pytest`.
 
 ## Dependencies

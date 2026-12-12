@@ -65,7 +65,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 2: End-to-end tests
 
-- [ ] T4. Add an end-to-end test for the cache.
+- [x] T4. Add an end-to-end test for the cache.
   Copy a fixture project into a git repository, encrypt the tests and commit them.
   Then run `encr decrypt`, and then `encr encrypt` with no change to the tests.
   Put the test in a new file `tests/crypt.rs`, and add this file to the structure in `docs/patterns.md`.
