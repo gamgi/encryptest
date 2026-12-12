@@ -35,7 +35,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Check: A unit test unlocks the project key with `tests/fixtures/keys/erin.key` and the passphrase from a reader.
   A unit test shows the error for a wrong passphrase.
   A unit test shows that the personal key is read one time for two epochs.
-- [ ] T2. Add the decrypt-encrypt cache (see "Cache" in `docs/design.md`).
+- [x] T2. Add the decrypt-encrypt cache (see "Cache" in `docs/design.md`).
   First, add `sha2` as a direct dependency in a separate commit that contains only `Cargo.toml` and `Cargo.lock`.
   Add a function that gives the run directory of the project: `<git directory>/encryptest/<project>/`, or `.encryptest/run/` outside a git repository.
   `backup_dir` in `src/run.rs`, the lock file and the cache use this function.

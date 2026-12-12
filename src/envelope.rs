@@ -13,16 +13,21 @@ pub fn encrypt(
     epoch: u32,
     note: Option<&str>,
 ) -> Result<Vec<String>> {
+    let payload = STANDARD.encode(age::encrypt(recipient, body.as_bytes())?);
+    Ok(lines(&payload, epoch, note))
+}
+
+/// Gives the marker line and the payload lines of a saved payload.
+pub fn lines(payload: &str, epoch: u32, note: Option<&str>) -> Vec<String> {
     let marker = match note {
         Some(note) => format!("{MARKER}{FORMAT}e{epoch} - {note}"),
         None => format!("{MARKER}{FORMAT}e{epoch}"),
     };
-    let payload = STANDARD.encode(age::encrypt(recipient, body.as_bytes())?);
     let payload_lines = payload
         .as_bytes()
         .chunks(PAYLOAD_LINE_LENGTH)
         .map(|chunk| String::from_utf8_lossy(chunk).into_owned());
-    Ok(std::iter::once(marker).chain(payload_lines).collect())
+    std::iter::once(marker).chain(payload_lines).collect()
 }
 
 /// Tells if the line starts with a marker of any format version.
@@ -56,11 +61,15 @@ fn split_number(text: &str) -> Option<(u32, &str)> {
     Some((digits.parse().ok()?, rest))
 }
 
+/// Gives the payload of the envelope on one line.
+pub fn payload(envelope: &str) -> String {
+    envelope.lines().skip(1).map(str::trim).collect()
+}
+
 pub fn decrypt(envelope: &str, identity: &x25519::Identity) -> Result<String> {
     epoch(envelope)?;
-    let payload: String = envelope.lines().skip(1).map(str::trim).collect();
     let ciphertext = STANDARD
-        .decode(payload)
+        .decode(payload(envelope))
         .context("the envelope payload is not valid base64")?;
     let body = age::decrypt(identity, &ciphertext).context("cannot decrypt the envelope")?;
     Ok(String::from_utf8(body)?)

@@ -11,7 +11,8 @@ macro_rules! name {
 
 pub const CONFIG_FILE: &str = concat!(name!(), ".toml");
 pub const KEYS_DIR: &str = concat!(".", name!(), "/keys");
-pub const BACKUP_DIR: &str = concat!(".", name!(), "/run/backup");
+/// The run directory outside a git repository.
+pub const RUN_DIR: &str = concat!(".", name!(), "/run");
 /// The directory in the git directory that contains a subdirectory for each project.
 pub const GIT_RUN_DIR: &str = name!();
 /// The personal key file, relative to the home directory.
@@ -47,6 +48,31 @@ pub fn find_git_repo(project_dir: &Path) -> Result<Option<GitRepo>> {
         }));
     }
     Ok(None)
+}
+
+/// Gives the directory of the backup, the cache and the lock file of the project.
+pub fn run_dir(project_dir: &Path) -> Result<PathBuf> {
+    Ok(match find_git_repo(project_dir)? {
+        Some(repo) => repo
+            .git_dir
+            .join(GIT_RUN_DIR)
+            .join(project_dir_name(&repo.project_path)),
+        None => project_dir.join(RUN_DIR),
+    })
+}
+
+/// Gives the path in the work tree as one file name, so that the directory of one project is never in the directory of a different project.
+fn project_dir_name(project_path: &Path) -> String {
+    format!("/{}", project_path.display())
+        .replace('%', "%25")
+        .replace('/', "%2F")
+}
+
+/// Creates the run directory with a `.gitignore` file, because outside a git repository the run directory is in the work tree.
+pub fn create_run_dir(run_dir: &Path) -> Result<()> {
+    fs::create_dir_all(run_dir).with_context(|| format!("cannot create {}", run_dir.display()))?;
+    fs::write(run_dir.join(".gitignore"), "*\n")
+        .with_context(|| format!("cannot write {}", run_dir.display()))
 }
 
 fn read_gitdir_line(dot_git: &Path) -> Result<PathBuf> {

@@ -12,6 +12,8 @@ mod status;
 mod summary;
 mod sync;
 
+use std::path::Path;
+
 use anyhow::{Result, anyhow};
 use clap::{CommandFactory, Parser};
 
@@ -29,14 +31,14 @@ fn main() -> Result<()> {
     }
 
     utils::chdir(&cli)?;
-    run::restore(std::path::Path::new("."))?;
+    run::restore(Path::new("."))?;
 
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
             Command::Init { name, keys } => cli::init::init(name.as_deref(), &keys),
-            Command::Encrypt { paths } => crypt::encrypt(&paths),
+            Command::Encrypt { paths } => crypt::encrypt(Path::new("."), &paths),
             Command::Decrypt { paths, identity } => {
-                crypt::decrypt(&paths, identity.path.as_deref())
+                crypt::decrypt(Path::new("."), &paths, identity.path.as_deref())
             }
             Command::Status { check } => status::status(check),
             Command::Run { identity, cmd, .. } => run::run(&cmd, identity.path.as_deref())

@@ -1,11 +1,13 @@
 use std::{
     collections::{BTreeMap, btree_map::Entry},
-    fs,
+    fs::{self, OpenOptions},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use age::x25519;
 use anyhow::{Context, Result, bail};
+use sha2::{Digest, Sha256};
 
 use crate::{
     config::{self, Files},
@@ -14,13 +16,23 @@ use crate::{
     paths,
 };
 
+/// The saved payload of a decrypted test, so that `encr encrypt` can write the same ciphertext again.
+#[derive(Debug)]
+pub struct CacheEntry {
+    hash: String,
+    epoch: u32,
+    payload: String,
+}
+
 /// Gives the source with each plain test body encrypted, and the number of changed tests.
+/// Uses each matching entry of the cache one time, and removes it.
 pub fn encrypt_source(
     language: Language,
     source: &str,
     recipient: &x25519::Recipient,
     epoch: u32,
     note: Option<&str>,
+    cache: &mut Vec<CacheEntry>,
 ) -> Result<(String, usize)> {
     replace_bodies(language, source, |test, body| {
         if language.is_encrypted(test, body) {
@@ -32,7 +44,14 @@ pub fn encrypt_source(
                 test.name
             );
         }
-        let lines = envelope::encrypt(body, recipient, epoch, note)?;
+        let hash = hash(body);
+        let lines = match cache
+            .iter()
+            .position(|entry| entry.hash == hash && entry.epoch == epoch)
+        {
+            Some(i) => envelope::lines(&cache.remove(i).payload, epoch, note),
+            None => envelope::encrypt(body, recipient, epoch, note)?,
+        };
         Ok(Some(language.render_body(test, &lines.join("\n"))))
     })
 }
@@ -41,36 +60,159 @@ pub fn encrypt_source(
 pub fn decrypt_source(
     language: Language,
     source: &str,
+    identity: impl FnMut(u32) -> Result<x25519::Identity>,
+) -> Result<(String, usize)> {
+    decrypt_source_to_cache(language, source, identity, &mut Vec::new())
+}
+
+/// The same as `decrypt_source`, and adds an entry to the cache for each decrypted test.
+fn decrypt_source_to_cache(
+    language: Language,
+    source: &str,
     mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
+    cache: &mut Vec<CacheEntry>,
 ) -> Result<(String, usize)> {
     replace_bodies(language, source, |test, body| {
-        language
-            .extract_envelope(test, body)
-            .map(|envelope| envelope::decrypt(&envelope, &identity(envelope::epoch(&envelope)?)?))
-            .transpose()
+        let Some(envelope) = language.extract_envelope(test, body) else {
+            return Ok(None);
+        };
+        let epoch = envelope::epoch(&envelope)?;
+        let body = envelope::decrypt(&envelope, &identity(epoch)?)?;
+        cache.push(CacheEntry {
+            hash: hash(&body),
+            epoch,
+            payload: envelope::payload(&envelope),
+        });
+        Ok(Some(body))
     })
 }
 
-pub fn encrypt(paths: &[PathBuf]) -> Result<()> {
-    let config = config::load(Path::new(paths::CONFIG_FILE))?;
+fn hash(body: &str) -> String {
+    Sha256::digest(body)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
+    let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
     let epoch = config.project.epoch;
-    let recipient = keys::public_key(Path::new("."), epoch)?;
+    let recipient = keys::public_key(project_dir, epoch)?;
     let note = config.encrypt.unwrap_or_default().note;
     let settings = config.files.unwrap_or_default();
-    rewrite(paths, &settings, "encrypted", |language, source| {
-        encrypt_source(language, source, &recipient, epoch, note.as_deref())
-    })
+    let cache_dir = paths::run_dir(project_dir)?.join("cache");
+    rewrite(
+        project_dir,
+        paths,
+        &settings,
+        "encrypted",
+        |path, language, source| {
+            let cache_file = cache_file(&cache_dir, project_dir, path)?;
+            let mut cache = match &cache_file {
+                Some(file) => read_cache(file)?,
+                None => Vec::new(),
+            };
+            let result = encrypt_source(
+                language,
+                source,
+                &recipient,
+                epoch,
+                note.as_deref(),
+                &mut cache,
+            )?;
+            if let Some(file) = cache_file {
+                ignore_not_found(fs::remove_file(&file))
+                    .with_context(|| format!("cannot delete {}", file.display()))?;
+            }
+            Ok(result)
+        },
+    )?;
+    if paths == [project_dir.to_path_buf()] {
+        ignore_not_found(fs::remove_dir_all(&cache_dir))
+            .with_context(|| format!("cannot delete {}", cache_dir.display()))?;
+    }
+    Ok(())
 }
 
-pub fn decrypt(paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
-    let config = config::load(Path::new(paths::CONFIG_FILE))?;
+pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
+    let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
     let settings = config.files.unwrap_or_default();
     let identity_path = keys::identity_path(identity_path)?;
     let mut project_keys =
-        project_keys(move |epoch| keys::unlock(Path::new("."), epoch, &identity_path));
-    rewrite(paths, &settings, "decrypted", |language, source| {
-        decrypt_source(language, source, &mut project_keys)
-    })
+        project_keys(move |epoch| keys::unlock(project_dir, epoch, &identity_path));
+    let run_dir = paths::run_dir(project_dir)?;
+    let cache_dir = run_dir.join("cache");
+    rewrite(
+        project_dir,
+        paths,
+        &settings,
+        "decrypted",
+        |path, language, source| {
+            let mut cache = Vec::new();
+            let result = decrypt_source_to_cache(language, source, &mut project_keys, &mut cache)?;
+            if let Some(file) = cache_file(&cache_dir, project_dir, path)?
+                && !cache.is_empty()
+            {
+                paths::create_run_dir(&run_dir)?;
+                append_cache(&file, &cache)
+                    .with_context(|| format!("cannot write {}", file.display()))?;
+            }
+            Ok(result)
+        },
+    )
+}
+
+/// Gives the cache file of the source file, or `None` if the source file is not in the project directory.
+fn cache_file(cache_dir: &Path, project_dir: &Path, path: &Path) -> Result<Option<PathBuf>> {
+    let path = path
+        .canonicalize()
+        .with_context(|| format!("cannot read {}", path.display()))?;
+    let project_dir = project_dir
+        .canonicalize()
+        .with_context(|| format!("cannot read {}", project_dir.display()))?;
+    Ok(path
+        .strip_prefix(project_dir)
+        .ok()
+        .map(|relative| cache_dir.join(relative)))
+}
+
+/// Gives the entries in the cache file, and ignores the lines that are not valid.
+fn read_cache(file: &Path) -> Result<Vec<CacheEntry>> {
+    let text = match fs::read_to_string(file) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        result => result.with_context(|| format!("cannot read {}", file.display()))?,
+    };
+    Ok(text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ');
+            Some(CacheEntry {
+                hash: fields.next()?.to_string(),
+                epoch: fields.next()?.parse().ok()?,
+                payload: fields.next()?.to_string(),
+            })
+        })
+        .collect())
+}
+
+fn append_cache(file: &Path, cache: &[CacheEntry]) -> io::Result<()> {
+    fs::create_dir_all(file.parent().unwrap())?;
+    let text: String = cache
+        .iter()
+        .map(|entry| format!("{} {} {}\n", entry.hash, entry.epoch, entry.payload))
+        .collect();
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)?
+        .write_all(text.as_bytes())
+}
+
+fn ignore_not_found(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }
 
 /// Gives a function that unlocks the project key of each epoch only one time.
@@ -88,18 +230,19 @@ pub fn project_keys(
 }
 
 fn rewrite(
+    project_dir: &Path,
     paths: &[PathBuf],
     settings: &Files,
     verb: &str,
-    mut change: impl FnMut(Language, &str) -> Result<(String, usize)>,
+    mut change: impl FnMut(&Path, Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
-    for path in files::find(Path::new("."), paths, settings)? {
+    for path in files::find(project_dir, paths, settings)? {
         let path = path.strip_prefix(".").unwrap_or(&path);
         let language = Language::of(path)?;
         let source =
             fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         let (changed, count) =
-            change(language, &source).with_context(|| path.display().to_string())?;
+            change(path, language, &source).with_context(|| path.display().to_string())?;
         if count > 0 {
             fs::write(path, changed).with_context(|| format!("cannot write {}", path.display()))?;
             eprintln!("{verb} {count} tests in {}", path.display());
@@ -174,8 +317,15 @@ mod tests {
         let (dir, recipient) = alice_project("round-trip");
         let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
         for (language, source) in FIXTURES {
-            let (encrypted, count) =
-                encrypt_source(language, source, &recipient, 1, Some("note")).unwrap();
+            let (encrypted, count) = encrypt_source(
+                language,
+                source,
+                &recipient,
+                1,
+                Some("note"),
+                &mut Vec::new(),
+            )
+            .unwrap();
             let tests = language.find_tests(&encrypted).unwrap();
             assert_eq!(count, tests.len());
             assert!(
@@ -194,8 +344,10 @@ mod tests {
     fn encrypt_does_not_change_encrypted_source() {
         let (_, recipient) = alice_project("encrypt-twice");
         for (language, source) in FIXTURES {
-            let (encrypted, _) = encrypt_source(language, source, &recipient, 1, None).unwrap();
-            let (again, count) = encrypt_source(language, &encrypted, &recipient, 1, None).unwrap();
+            let (encrypted, _) =
+                encrypt_source(language, source, &recipient, 1, None, &mut Vec::new()).unwrap();
+            let (again, count) =
+                encrypt_source(language, &encrypted, &recipient, 1, None, &mut Vec::new()).unwrap();
             assert_eq!(count, 0);
             assert_eq!(again, encrypted);
         }
@@ -205,7 +357,8 @@ mod tests {
     fn non_maintainer_cannot_decrypt() {
         let (dir, recipient) = alice_project("bob");
         let (language, source) = FIXTURES[0];
-        let (encrypted, _) = encrypt_source(language, source, &recipient, 1, None).unwrap();
+        let (encrypted, _) =
+            encrypt_source(language, source, &recipient, 1, None, &mut Vec::new()).unwrap();
         let result = decrypt_source(language, &encrypted, |epoch| {
             keys::unlock(&dir, epoch, &key_path("bob"))
         });
@@ -215,9 +368,23 @@ mod tests {
     #[test]
     fn syntax_error_gives_an_error() {
         let (_, recipient) = alice_project("syntax");
-        let rust = encrypt_source(Language::Rust, "#[test]\nfn a() {", &recipient, 1, None);
+        let rust = encrypt_source(
+            Language::Rust,
+            "#[test]\nfn a() {",
+            &recipient,
+            1,
+            None,
+            &mut Vec::new(),
+        );
         assert!(rust.is_err());
-        let python = encrypt_source(Language::Python, "def test_a(:\n", &recipient, 1, None);
+        let python = encrypt_source(
+            Language::Python,
+            "def test_a(:\n",
+            &recipient,
+            1,
+            None,
+            &mut Vec::new(),
+        );
         assert!(python.is_err());
     }
 
@@ -225,10 +392,137 @@ mod tests {
     fn unsupported_return_type_gives_an_error() {
         let (_, recipient) = alice_project("return-type");
         let source = "#[test_case(2 => 4)]\nfn double(x: i32) -> i32 {\n    x * 2\n}\n";
-        let error = encrypt_source(Language::Rust, source, &recipient, 1, None).unwrap_err();
+        let error = encrypt_source(Language::Rust, source, &recipient, 1, None, &mut Vec::new())
+            .unwrap_err();
         assert_eq!(
             error.to_string(),
             "cannot encrypt test double: the return type i32 is not supported. To keep this file in plain text, use files.extend-exclude"
         );
+    }
+
+    const TWO_TESTS: &str =
+        "#[test]\nfn a() {\n    one();\n}\n\n#[test]\nfn b() {\n    two();\n}\n";
+
+    /// Encrypts the source, and gives the encrypted source and the cache that decryption makes.
+    fn encrypted_and_cache(
+        name: &str,
+        language: Language,
+        source: &str,
+        note: Option<&str>,
+    ) -> (x25519::Recipient, String, Vec<CacheEntry>) {
+        let (dir, recipient) = alice_project(name);
+        let identity = keys::unlock(&dir, 1, &key_path("alice")).unwrap();
+        let (encrypted, _) =
+            encrypt_source(language, source, &recipient, 1, note, &mut Vec::new()).unwrap();
+        let mut cache = Vec::new();
+        decrypt_source_to_cache(language, &encrypted, |_| Ok(identity.clone()), &mut cache)
+            .unwrap();
+        (recipient, encrypted, cache)
+    }
+
+    fn payloads(source: &str) -> Vec<String> {
+        let tests = Language::Rust.find_tests(source).unwrap();
+        tests
+            .iter()
+            .map(|t| {
+                let envelope = Language::Rust.extract_envelope(t, &source[t.body.clone()]);
+                envelope::payload(&envelope.unwrap())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn unchanged_test_gets_the_same_bytes_from_the_cache() {
+        for (language, source) in FIXTURES {
+            let (recipient, encrypted, mut cache) =
+                encrypted_and_cache("cache-same", language, source, Some("note"));
+            let (again, _) =
+                encrypt_source(language, source, &recipient, 1, Some("note"), &mut cache).unwrap();
+            assert_eq!(again, encrypted);
+            assert!(cache.is_empty());
+        }
+    }
+
+    #[test]
+    fn changed_test_and_old_epoch_get_a_new_ciphertext() {
+        let (recipient, encrypted, mut cache) =
+            encrypted_and_cache("cache-changed", Language::Rust, TWO_TESTS, None);
+        let old = payloads(&encrypted);
+        let changed = TWO_TESTS.replace("one", "three");
+        let (again, _) =
+            encrypt_source(Language::Rust, &changed, &recipient, 1, None, &mut cache).unwrap();
+        let new = payloads(&again);
+        assert_ne!(new[0], old[0]);
+        assert_eq!(new[1], old[1]);
+
+        let (recipient, encrypted, mut cache) =
+            encrypted_and_cache("cache-epoch", Language::Rust, TWO_TESTS, None);
+        let old = payloads(&encrypted);
+        let (again, _) =
+            encrypt_source(Language::Rust, TWO_TESTS, &recipient, 2, None, &mut cache).unwrap();
+        assert!(
+            payloads(&again)
+                .iter()
+                .all(|payload| !old.contains(payload))
+        );
+    }
+
+    #[test]
+    fn two_tests_with_the_same_body_get_different_ciphertexts() {
+        let one = "#[test]\nfn a() {\n    same();\n}\n";
+        let (recipient, _, mut cache) =
+            encrypted_and_cache("cache-twins", Language::Rust, one, None);
+        let two = format!("{one}\n#[test]\nfn b() {{\n    same();\n}}\n");
+        let (encrypted, _) =
+            encrypt_source(Language::Rust, &two, &recipient, 1, None, &mut cache).unwrap();
+        let payloads = payloads(&encrypted);
+        assert_ne!(payloads[0], payloads[1]);
+    }
+
+    #[test]
+    fn new_note_gives_the_new_marker_and_the_saved_payload() {
+        let (recipient, encrypted, mut cache) =
+            encrypted_and_cache("cache-note", Language::Rust, TWO_TESTS, Some("old"));
+        let (again, _) = encrypt_source(
+            Language::Rust,
+            TWO_TESTS,
+            &recipient,
+            1,
+            Some("new"),
+            &mut cache,
+        )
+        .unwrap();
+        assert_eq!(
+            again,
+            encrypted.replace("encryptest 1e1 - old", "encryptest 1e1 - new")
+        );
+    }
+
+    #[test]
+    fn encrypt_deletes_the_cache() {
+        let (dir, _) = alice_project("cache-files");
+        fs::write(dir.join(paths::CONFIG_FILE), "").unwrap();
+        fs::write(dir.join("a.rs"), TWO_TESTS).unwrap();
+        fs::write(dir.join("b.rs"), TWO_TESTS).unwrap();
+        let all = [dir.clone()];
+        encrypt(&dir, &all).unwrap();
+        let encrypted = fs::read_to_string(dir.join("a.rs")).unwrap();
+
+        decrypt(&dir, &all, Some(&key_path("alice"))).unwrap();
+        let run_dir = dir.join(paths::RUN_DIR);
+        let cache_dir = run_dir.join("cache");
+        assert!(cache_dir.join("a.rs").exists());
+        assert_eq!(
+            fs::read_to_string(run_dir.join(".gitignore")).unwrap(),
+            "*\n"
+        );
+
+        encrypt(&dir, &[dir.join("a.rs")]).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("a.rs")).unwrap(), encrypted);
+        assert!(!cache_dir.join("a.rs").exists());
+        assert!(cache_dir.join("b.rs").exists());
+
+        encrypt(&dir, &all).unwrap();
+        assert!(!cache_dir.exists());
     }
 }

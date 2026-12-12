@@ -200,30 +200,13 @@ fn with_changed_files<T>(
 }
 
 fn backup_dir(project_dir: &Path) -> Result<PathBuf> {
-    Ok(match paths::find_git_repo(project_dir)? {
-        Some(repo) => repo
-            .git_dir
-            .join(paths::GIT_RUN_DIR)
-            .join(project_dir_name(&repo.project_path))
-            .join("backup"),
-        None => project_dir.join(paths::BACKUP_DIR),
-    })
-}
-
-/// Gives the path in the work tree as one file name, so that the directory of one project is never in the backup directory of a different project.
-fn project_dir_name(project_path: &Path) -> String {
-    format!("/{}", project_path.display())
-        .replace('%', "%25")
-        .replace('/', "%2F")
+    Ok(paths::run_dir(project_dir)?.join("backup"))
 }
 
 /// Locks the lock file next to the backup directory, or gives `None` if another process holds the lock.
 fn try_lock(backup_dir: &Path) -> Result<Option<File>> {
     let path = backup_dir.with_file_name("lock");
-    let dir = path.parent().unwrap();
-    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    // Outside a git repository, the lock file stays in the project after the run.
-    fs::write(dir.join(".gitignore"), "*\n")?;
+    paths::create_run_dir(path.parent().unwrap())?;
     let file = File::create(&path).with_context(|| format!("cannot create {}", path.display()))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
@@ -341,7 +324,7 @@ mod tests {
         let dir = temp_project("restore", &["a.rs", "src/b.rs", "c.txt"]);
         let during = with_changed_files(&dir, &Files::default(), true, reveal, |decrypted| {
             assert_eq!(decrypted, 2);
-            let backup = dir.join(paths::BACKUP_DIR);
+            let backup = dir.join(paths::RUN_DIR).join("backup");
             assert_eq!(
                 fs::read_to_string(backup.join("src/b.rs"))?,
                 "secret in src/b.rs"
@@ -362,7 +345,7 @@ mod tests {
             fs::read_to_string(dir.join("a.rs")).unwrap(),
             "secret in a.rs"
         );
-        assert!(!dir.join(paths::BACKUP_DIR).exists());
+        assert!(!dir.join(paths::RUN_DIR).join("backup").exists());
     }
 
     /// Runs `with_changed_files` in `project_dir` and checks that the backup of `a.rs` is in `expected_backup_dir`.
@@ -370,7 +353,7 @@ mod tests {
         with_changed_files(project_dir, &Files::default(), true, reveal, |_| {
             assert!(expected_backup_dir.join("a.rs").exists());
             assert!(expected_backup_dir.with_file_name("lock").exists());
-            assert!(!project_dir.join(paths::BACKUP_DIR).exists());
+            assert!(!project_dir.join(paths::RUN_DIR).join("backup").exists());
             Ok(())
         })
         .unwrap();
@@ -433,13 +416,13 @@ mod tests {
             fs::read_to_string(dir.join("a.rs")).unwrap(),
             "secret in a.rs"
         );
-        assert!(!dir.join(paths::BACKUP_DIR).exists());
+        assert!(!dir.join(paths::RUN_DIR).join("backup").exists());
     }
 
     /// Makes a project with the plaintext and the backup directory that a killed run leaves.
     fn killed_run(name: &str) -> PathBuf {
         let dir = temp_project(name, &[]);
-        let backup = dir.join(paths::BACKUP_DIR);
+        let backup = dir.join(paths::RUN_DIR).join("backup");
         fs::create_dir_all(backup.join("src")).unwrap();
         fs::write(backup.join("src/a.rs"), "secret").unwrap();
         fs::write(backup.join(PARTIAL_FILE), "secr").unwrap();
@@ -453,7 +436,7 @@ mod tests {
         let dir = killed_run("killed");
         restore(&dir).unwrap();
         assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "secret");
-        assert!(!dir.join(paths::BACKUP_DIR).exists());
+        assert!(!dir.join(paths::RUN_DIR).join("backup").exists());
     }
 
     #[test]
@@ -466,7 +449,7 @@ mod tests {
     #[test]
     fn does_not_restore_the_files_of_a_running_run() {
         let dir = killed_run("running");
-        let backup = dir.join(paths::BACKUP_DIR);
+        let backup = dir.join(paths::RUN_DIR).join("backup");
         let _lock = try_lock(&backup).unwrap().unwrap();
         restore(&dir).unwrap();
         assert_eq!(fs::read_to_string(dir.join("src/a.rs")).unwrap(), "plain");
