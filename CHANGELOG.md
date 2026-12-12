@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.1] - 2026-12-12
+
+### Fixed
+
+- Yanked dependencies are updated: serde, serde_core, serde_derive, pin-project-lite and sha2.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
