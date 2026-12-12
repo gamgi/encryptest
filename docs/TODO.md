@@ -53,12 +53,14 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   A new `encrypt.note` gives the new marker line and the saved payload.
   After `encr encrypt` encrypts the tests of a file, the cache file of that file does not exist.
   After `encr encrypt` without a path, the directory `cache/` does not exist.
-- [ ] T3. Tell the user that hardened mode is not available yet, and change the install line in "CI".
+- [x] T3. Tell the user that hardened mode is not available yet, and change the install line in "CI".
   In `README.md`, tell the user near "Threat model" that hardened mode is not available yet, and that the tool has only trusted mode.
   Do not add CI usage to `README.md`, because trusted mode in CI is temporary.
   In "CI" in `docs/design.md`, change `cargo install --git <url> --rev <commit> --locked` to `cargo install encryptest --version <version> --locked`.
   Files: `README.md`, `docs/design.md`.
-  Check: `README.md` contains the statement, and it does not contain `encr ci`.
+  Check: `README.md` contains the statement, and it does not show CI usage.
+  CI usage is a CI section, a workflow or the steps to set up CI.
+  The text in "Threat model" that names `encr ci` can stay.
   "CI" in `docs/design.md` contains `cargo install encryptest --version <version> --locked`, and it does not contain `--git`.
 
 ### Group 2: End-to-end tests

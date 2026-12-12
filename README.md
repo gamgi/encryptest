@@ -78,6 +78,9 @@ Encryptest is inteded for open source projects with a public CI.
 Encryptest can run your tests locally and in CI (without exposing the encrypted tests).
 There are two modes of operation: trusted and hardened mode.
 
+**Hardened mode is not available yet.**
+For now, Encryptest only has trusted mode.
+
 | Threat | Trusted mode (use locally) | Hardened mode (use in CI) |
 | -- | -- | -- |
 | Accidental exposure of encrypted tests (PR) † | ☑ | ☑ |

@@ -303,7 +303,7 @@ Thus, the guards do not replace the rules in "CI".
 The CI job that has `ENCRYPTEST_KEY` must obey these rules:
 
 - The `encr` binary must be trusted, because it gets the key.
-  Install a pinned version, for example with `cargo install --git <url> --rev <commit> --locked`.
+  Install a pinned version, for example with `cargo install encryptest --version <version> --locked`.
   Do not build `encr` from the commit that you test.
 - Do not run code of the commit before `encr ci` in the same job.
   This includes a build, a setup step that reads files of the repository and an installation in the checkout directory.
