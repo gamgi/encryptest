@@ -162,7 +162,7 @@ Keys and encryption:
 - [x] Support for removing maintainer (`encr maintainer remove <name>`)
 - [x] Generating age keys (`encr keygen`)
 - [x] Project key rotation (`encr keys rotate`, and on `encr keys sync` after removing a maintainer)
-- [ ] SSH personal keys and passphrases (local)
+- [x] SSH personal keys and passphrases (local)
 - [ ] Whole-file encryption (snapshots, golden files, fixtures)
 - [ ] Encrypted test output for maintainers (`encr ci`)
 

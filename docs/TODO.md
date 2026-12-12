@@ -73,7 +73,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `tests/crypt.rs`, `tests/common/mod.rs`, `docs/patterns.md`.
   Check: After `encr encrypt`, the bytes of each file are the same as before `encr decrypt`.
   `git status --porcelain` gives no output.
-- [ ] T5. Add an end-to-end test for a passphrase key with no terminal.
+- [x] T5. Add an end-to-end test for a passphrase key with no terminal.
   The test runs `encr decrypt` with `ENCRYPTEST_IDENTITY` set to `tests/fixtures/keys/erin.key`.
   Add erin as a maintainer of the fixture project.
   The test starts `encr` in a new session (`libc::setsid` in `pre_exec`).

@@ -1,5 +1,6 @@
 use std::{
     fs,
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -190,4 +191,42 @@ fn removed_maintainer_cannot_decrypt_after_rotation() {
         fs::read_to_string(dir.join("tests/added.rs")).unwrap(),
         ADDED_TEST
     );
+}
+
+#[test]
+fn passphrase_key_without_terminal_gives_an_error() {
+    let dir = project_of_alice("no-terminal");
+    encr_ok(
+        &dir,
+        &[
+            "maintainer",
+            "add",
+            "erin",
+            "--key-file",
+            &key("erin.key.pub"),
+        ],
+    );
+    encr_ok(&dir, &["encrypt", "."]);
+    sync_keys_as_alice(&dir);
+    let encrypted = read_files(&dir);
+
+    let mut decrypt = encr(&dir);
+    decrypt
+        .args(["decrypt", "."])
+        .env("ENCRYPTEST_IDENTITY", key("erin.key"));
+    // A new session has no controlling terminal, so /dev/tty cannot be opened.
+    unsafe {
+        decrypt.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let (success, log) = run_captured(&mut decrypt);
+    assert!(!success, "{log}");
+    let error = format!(
+        "cannot read the passphrase of key file {}: run the command in a terminal",
+        key("erin.key")
+    );
+    assert!(log.contains(&error), "{log}");
+    assert_eq!(read_files(&dir), encrypted);
 }

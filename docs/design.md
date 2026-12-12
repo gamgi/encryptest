@@ -31,7 +31,6 @@ At this time, these limitations apply:
   It ignores the other settings.
 - Encryptest does not use the `encr-exclude` comment.
   To keep the tests of a file in plain text, use `files.extend-exclude`.
-- The personal key must be an age identity file or an SSH key without a passphrase.
 - `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
   After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
 
