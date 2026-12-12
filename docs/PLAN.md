@@ -19,7 +19,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 5.
+The current increment is increment 6.
 
 ## Increment 1: Encrypt and run one Rust project (done)
 
@@ -109,10 +109,11 @@ Exit criteria:
 - In a git worktree and in a subdirectory of a git repository, `git status` shows no backup file and no lock file during `encr run`, and no changes after `encr run`.
 - After `encr keys rotate`, `encr encrypt` uses the new epoch, and each maintainer can decrypt the tests of all epochs.
 
-## Increment 5: Release 0.2
+## Increment 5: Release 0.2 (done)
 
 Goal: Other people can install and use the tool.
 The release version is 0.2.0.
+After 0.2.0, version 0.2.1 updated five yanked dependencies.
 
 Scope:
 

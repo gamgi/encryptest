@@ -56,6 +56,8 @@ Obey these rules:
   This commit contains only the changes to `Cargo.toml` and `Cargo.lock`.
 - Never run `cargo publish`.
   The user always publishes manually.
+- After the user tags or publishes a commit, never change that commit.
+  Add new commits on top of it.
 - Write short and simple commit messages.
   Give more information only if it is necessary.
 - In shell commands, do not use shell variables (also not `$?`), `$(...)`, backticks, heredocs or loops.

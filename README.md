@@ -144,7 +144,7 @@ General:
 - [ ] Configurable encryption level (test body, name)
 - [x] Configurable file inclusion and exclusion
 - [ ] Excluding single tests with a comment
-- [ ] Automatically decrypting when running tests
+- [x] Automatically decrypting when running tests
 - [x] Automatic restoration after interruption
 - [ ] Git integration (diff and merge drivers for encrypted tests)
 - [x] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
