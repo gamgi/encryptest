@@ -1,6 +1,7 @@
 # Encryptest
 
 [![Build status](https://github.com/gamgi/encryptest/actions/workflows/ci.yml/badge.svg)](https://github.com/gamgi/encryptest/actions)
+[![Crates.io](https://img.shields.io/crates/v/encryptest.svg)](https://crates.io/crates/encryptest)
 [![AI: generated code](docs/img/ai-generated.png)](https://notbyhumans.fyi)
 
 A language-agnostic CLI tool for [encrypting tests](src/example.rs) in open-source projects to obstruct clean-room license laundering.
