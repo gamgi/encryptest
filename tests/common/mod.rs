@@ -79,3 +79,15 @@ pub fn read_files(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
         .map(|file| fs::read(dir.join(file)).unwrap())
         .collect()
 }
+
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}

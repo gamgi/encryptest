@@ -9,7 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use common::{PYTEST, PYTHON, RUST, alice_key, encr, encrypted_fixture, read_files, run_captured};
+use common::{
+    PYTEST, PYTHON, RUST, alice_key, encr, encrypted_fixture, git, read_files, run_captured,
+};
 
 #[test]
 fn run_cargo_test_restores_the_files() {
@@ -122,18 +124,6 @@ fn ctrl_c_restores_the_files() {
     assert_eq!(status.code(), Some(128 + 2), "{:?}", status.signal());
     assert_eq!(read_files(&RUST, &dir), encrypted);
     assert!(!dir.join(".encryptest/run/backup").exists());
-}
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    String::from_utf8(output.stdout).unwrap()
 }
 
 /// Sends the signal only to encr, and not to the command that encr runs.
