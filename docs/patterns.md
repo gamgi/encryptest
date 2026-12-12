@@ -10,10 +10,10 @@ src/
   example.rs      # The encrypted example tests that README.md links to.
   config.rs       # Reads and writes encryptest.toml. Checks the maintainer names.
   envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
-  keys.rs         # The keyring: makes the project key of an epoch and unlocks it with a personal key.
-  crypt.rs        # encr encrypt and encr decrypt. Replaces the test bodies in a source.
+  keys.rs         # The keyring: makes the project key of an epoch, reads the personal key and unlocks the project key. Checks the keyring. encr keygen.
+  crypt.rs        # encr encrypt and encr decrypt. Replaces the test bodies in a source. The cache.
   files.rs        # Finds the source files in the given paths, with the [files] settings.
-  paths.rs        # The paths that contain the name of the tool. Use these paths and do not write the name.
+  paths.rs        # The paths that contain the name of the tool, the git directory and the run directory. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
   run.rs          # encr run and encr ci. Decrypts on disk, runs the command and restores the files.
   summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
@@ -36,10 +36,10 @@ tests/
   fixtures/keys/   # Test keys only. See "Test keys".
   cli.rs           # The trycmd harness for the encr binary.
   cli/             # One <name>.toml file for each case, and <name>.in and <name>.out directories if the case needs files.
-  common/mod.rs    # The shared helpers of run.rs, ci.rs and crypt.rs: copy and encrypt a fixture project, run encr.
+  common/mod.rs    # The shared helpers of run.rs, ci.rs and crypt.rs: copy and encrypt a fixture project, run encr and git.
   run.rs           # End-to-end tests for encr run on a copy of each fixture project.
   ci.rs            # End-to-end tests for encr ci on a copy of each fixture project.
-  maintainers.rs   # End-to-end tests for maintainers with different key types and for key rotation.
+  maintainers.rs   # End-to-end tests for maintainers with different key types, for key rotation and for a passphrase key without a terminal.
   crypt.rs         # End-to-end tests for encr decrypt and encr encrypt in a git repository.
 ```
 

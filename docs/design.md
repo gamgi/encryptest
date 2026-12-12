@@ -28,11 +28,10 @@ At this time, these limitations apply:
 - In Python files, encryptest finds only the test functions that pytest finds by default.
   These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[files]`, `encrypt.note` and `[maintainers]`.
-  It ignores the other settings.
+  It accepts `encrypt.parts`, `encrypt.style` and `encrypt.license`, but it ignores them.
+  If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
 - Encryptest does not use the `encr-exclude` comment.
   To keep the tests of a file in plain text, use `files.extend-exclude`.
-- `encr run` writes the saved files back on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
-  After SIGKILL, the next `encr` command writes the saved files back (see "Restoration").
 
 ## Configuration
 
@@ -201,10 +200,10 @@ Thus, the ciphertext does not change, and git shows no changes.
 If encryptest stops without restoration (SIGKILL or power loss), the next `encr` command restores the files first.
 It tells you the number of files that it restored.
 
-While `encr run` changes the files, it locks the file `lock` next to the backup directory.
+While `encr run` or `encr ci` changes the files, it locks the file `lock` next to the backup directory.
 The operating system releases the lock when the process stops, also on SIGKILL.
 Thus, a command does not restore the files of an `encr run` that continues to run.
-Only one `encr run` can run in a project at the same time.
+Only one `encr run` or `encr ci` can run in a project at the same time.
 
 ## Running tests
 
@@ -279,7 +278,7 @@ The security settings are the mode, the output mode, the network access and the 
 Encryptest reads the security settings only from options and environment variables.
 It does not read them from `encryptest.toml`, because a pull request can change that file.
 In `encryptest.toml`, the keys `mode`, `output`, `network` and `sandbox` are security settings, in each table except `[maintainers]`.
-If `encryptest.toml` contains a security setting, all commands stop with an error.
+If `encryptest.toml` contains a security setting, each command that reads `encryptest.toml` stops with an error.
 The error gives the name of the key, and tells you to give the setting as an option or as an environment variable.
 
 ### Guards
@@ -330,7 +329,7 @@ There are two types of keys:
 `[maintainers]` gives the personal public keys of each maintainer.
 A maintainer name can contain only the characters `a-z`, `0-9`, `_` and `-`.
 This is necessary because the name is also a file name in the keyring.
-If a name in `encryptest.toml` contains other characters, all commands stop with an error.
+If a name in `encryptest.toml` contains other characters, each command that reads `encryptest.toml` stops with an error.
 `--github` changes the handle to lowercase letters.
 
 `[project]` gives the epoch of the current project key.
@@ -387,7 +386,7 @@ The commands find the personal key in this sequence:
 4. `~/.ssh/id_ed25519`, and then `~/.ssh/id_rsa`.
 
 The commands tell you which key file they use.
-If the key cannot decrypt your `.age` file, the command stops with an error.
+If the key cannot decrypt a `.age` file of the epoch, the command stops with an error.
 It does not try other keys.
 
 If the key is an SSH key with a passphrase, the command asks for the passphrase.
@@ -415,10 +414,12 @@ The keys are correct when these conditions are true:
 
 - `.encryptest/keys/` contains the directories e1 to eN and no other directories.
 - In each epoch, each maintainer has a `.age` file and a `.recipients` file.
+  The epoch contains no other files than `public_key` and the files of the maintainers.
 - Each `.recipients` file contains the keys of that maintainer in `[maintainers]`.
 - In each epoch, each `.age` file contains the private key for the `public_key` of that epoch.
 
 `encr status` and `encr keys rotate` check only the conditions that do not need a private key.
+If a condition is false, `encr keys rotate` stops with an error, and it does not rotate the project key.
 `encr keys sync` checks all the conditions.
 It can check only the `.age` files that your personal key can decrypt.
 

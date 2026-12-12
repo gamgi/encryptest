@@ -29,7 +29,7 @@ The project maintainer initializes the repository, and encrypts the unpublished 
 encr init --name <your name> --key-file <public key path>
 encr init --github <github nick>
 
-# Encrypt uncommited tests
+# Encrypt the plain-text tests
 encr encrypt
 
 # Commit
@@ -116,7 +116,7 @@ Tests are decrypted in-memory and process interruptions (SIGKILL) should not lea
 Test output (stdout, stderr) is replaced the same way as in trusted mode.
 Network access is blocked by default.
 
-Security settings (mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
+Security settings (mode, output mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
 This way, a pull request can't weaken them.
 
 ## Tips
@@ -151,6 +151,7 @@ General:
 Keys and encryption:
 - [x] Encryption and decryption using project age key
 - [x] Decrypting tests for editing (`encr decrypt`)
+- [x] Keeping the ciphertext of unchanged tests after `encr decrypt` and `encr encrypt`
 - [x] Restoring files after SIGKILL (on the next `encr` command)
 - [x] Checking encryption status
 - [ ] Configurable comment style for encrypted tests

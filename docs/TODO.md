@@ -99,7 +99,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
   Files: `src/`, `tests/cli/`, `tests/*.rs`.
   Check: The last verdict of the judge is a pass for each message.
   Write the last verdict in `target/error-messages.md`, and give it in the report.
-- [ ] T7. Make `README.md` and `docs/design.md` agree with the tool.
+- [x] T7. Make `README.md` and `docs/design.md` agree with the tool.
   Make sure that "Limitations" in `docs/design.md` and "Feature completeness" in `README.md` are correct.
   Needs: T1 to T6.
   Files: `README.md`, `docs/design.md`.
