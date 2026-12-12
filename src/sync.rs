@@ -42,6 +42,7 @@ fn sync_keyring(project_dir: &Path, identity_path: &Path) -> Result<()> {
     let config_path = project_dir.join(paths::CONFIG_FILE);
     let config = config::load(&config_path)?;
     let recipients = keys::parse_maintainers(&config.maintainers)?;
+    let personal_key = keys::read_personal_key(identity_path)?;
     let mut removed = false;
     let mut epochs = Vec::new();
     for epoch in 1..=config.project.epoch {
@@ -69,10 +70,10 @@ fn sync_keyring(project_dir: &Path, identity_path: &Path) -> Result<()> {
         }
         let project_key = match outdated.is_empty() {
             true => {
-                keys::try_unlock(project_dir, epoch, identity_path)?;
+                keys::try_unlock(project_dir, epoch, &personal_key)?;
                 None
             }
-            false => Some(keys::unlock(project_dir, epoch, identity_path)?),
+            false => Some(keys::unlock(project_dir, epoch, &personal_key)?),
         };
         epochs.push((epoch, dir, project_key, outdated, other_names));
     }
@@ -162,7 +163,12 @@ mod tests {
     }
 
     fn unlocks(dir: &Path, epoch: u32, name: &str) -> bool {
-        let unlocked = keys::try_unlock(dir, epoch, &key_path(name)).unwrap();
+        let unlocked = keys::try_unlock(
+            dir,
+            epoch,
+            &keys::read_personal_key(&key_path(name)).unwrap(),
+        )
+        .unwrap();
         unlocked.is_some_and(|key| {
             key.to_public().to_string() == keys::public_key(dir, epoch).unwrap().to_string()
         })

@@ -15,7 +15,7 @@ When a task changes the function of the tool, update `README.md` and `docs/desig
 
 ### Group 1: Tasks without dependencies
 
-- [ ] T1. Read the passphrase of an SSH personal key from the terminal.
+- [x] T1. Read the passphrase of an SSH personal key from the terminal.
   When `read_personal_key` in `src/keys.rs` finds an encrypted SSH key, it reads the passphrase from `/dev/tty` with echo off.
   Use the `libc` crate to set the echo off, and set it on again also after an error.
   Do not read the passphrase from stdin.
