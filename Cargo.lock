@@ -657,6 +657,7 @@ dependencies = [
  "insta",
  "libc",
  "serde",
+ "sha2 0.11.2",
  "shlex 2.0.1",
  "signal-hook",
  "toml 1.2.3+spec-1.1.0",
