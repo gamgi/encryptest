@@ -63,7 +63,7 @@ encr encrypt
 encr status
 ```
 
-Only `encr decrypt`, `encr run` and `encr keys sync` read your private key.
+Only `encr decrypt`, `encr run`, `encr keys sync` and the git diff driver (`encr textconv`) read your private key.
 Other commands never read your private keys.
 
 
@@ -75,6 +75,9 @@ That said, encrypting your tests may obstruct clean-room recreation.
 Encryptest is inteded for open source projects with a public CI.
 
 ### Overview
+
+Encryptest protects your tests at rest: in the repository, on the remote, and in every clone and backup.
+Once decrypted (data in use: `encr decrypt`, `encr run`, `encr ci`, `git diff` with the diff driver), the plaintext is protected only as described below.
 
 Encryptest can run your tests locally and in CI (without exposing the encrypted tests).
 There are two modes of operation: trusted and hardened mode.
@@ -131,6 +134,15 @@ printf '#!/bin/sh\nexec encr status --check\n' > .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 
+Show the plaintext changes of encrypted tests in `git diff`, `git log -p` and `git blame` (see [Diff driver](docs/design.md#diff-driver)):
+```shell
+# Once per repository: match your [test-files] and [data-files]
+printf '*.rs diff=encryptest\ntest_*.py diff=encryptest\n' >> .gitattributes
+
+# Once per clone
+git config diff.encryptest.textconv "encr textconv"
+```
+
 ## Feature completeness
 
 This is experimental software.
@@ -149,7 +161,8 @@ General:
 - [ ] Excluding single tests with a comment
 - [x] Automatically decrypting when running tests
 - [x] Automatic restoration after interruption
-- [ ] Git integration (diff and merge drivers for encrypted tests)
+- [ ] Git diff driver for encrypted tests and data files
+- [ ] Git merge driver for encrypted tests and data files
 - [x] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
 
 Keys and encryption:

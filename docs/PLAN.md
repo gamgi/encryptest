@@ -172,6 +172,9 @@ Scope:
 - A git diff driver for encrypted tests and encrypted data files.
   Git calls `encr`, and encryptest does not use git to find files.
   The content of a file tells the driver how to decrypt it.
+  The hidden command `encr textconv <path>` is the textconv program of git.
+  It never asks for a passphrase, and it never stops `git diff`.
+  See "Diff driver" in `docs/design.md`.
 - Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
   These helpers are `encr`, `run_captured`, `copy_dir`, `read_files`, `temp_dir` and the other helpers that are the same as in `tests/common/mod.rs`.
   See "End-to-end tests" in `docs/patterns.md`.
@@ -185,6 +188,7 @@ Exit criteria:
 - After `encr run`, and after a SIGKILL and the next `encr` command, `git status` shows no changes to the data files.
 - `encr status --check` stops with an error if a file in `[data-files]` is not encrypted.
 - `git diff` shows the plaintext changes of an encrypted test and of an encrypted data file to a maintainer.
+- Without a key, `git diff` shows the ciphertext and exits with 0.
 - `tests/maintainers.rs` does not contain a copy of a helper in `tests/common/mod.rs`.
 
 ## Increment 7: Hardened mode

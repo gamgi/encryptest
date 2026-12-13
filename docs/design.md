@@ -177,6 +177,11 @@ Thus, do not put the data files of plain tests in `[data-files]`.
 
 ## Decryption
 
+Data at rest is the ciphertext in the files and in git.
+Data in use is the plaintext after decryption.
+Encryptest protects data at rest.
+The protection of data in use is limited (see "Restoration", "Diff driver" and "Running tests").
+
 `encr decrypt [<path>...]` replaces each encrypted block with the plaintext test.
 It also replaces each encrypted data file with its plaintext.
 Then you can change the test or the data file.
@@ -276,11 +281,72 @@ If a new file is in `[data-files]`, `encr status --check` reports it until you r
 
 If encryptest stops without restoration (SIGKILL or power loss), the next `encr` command restores the files first.
 It tells you the number of files that it restored.
+`encr textconv` does not restore the files (see "Diff driver").
 
 While `encr run` or `encr ci` changes the files, it locks the file `lock` next to the backup directory.
 The operating system releases the lock when the process stops, also on SIGKILL.
 Thus, a command does not restore the files of an `encr run` that continues to run.
 Only one `encr run` or `encr ci` can run in a project at the same time.
+
+## Diff driver
+
+The diff driver shows the plaintext changes of encrypted tests and encrypted data files in `git diff`, `git log -p`, `git show` and `git blame`.
+Git calls `encr textconv <path>` for each version of a file.
+The help text does not show `encr textconv`, because only git calls it.
+
+To use the diff driver, do these steps:
+
+1. In `.gitattributes`, add `diff=encryptest` for the files of `[test-files]` and of `[data-files]`.
+   For example:
+
+   ```
+   *.rs diff=encryptest
+   test_*.py diff=encryptest
+   **/snapshots/*.snap diff=encryptest
+   ```
+
+2. In each clone, run `git config diff.encryptest.textconv "encr textconv"`.
+
+If the git configuration does not contain `diff.encryptest.textconv`, git ignores `diff=encryptest`, and `git diff` shows the ciphertext.
+Encryptest does not write `.gitattributes` or the git configuration.
+
+Git runs the driver in the top directory of the work tree.
+The driver uses the keyring of the project in that directory.
+It does not read `encryptest.toml`.
+For a project in a subdirectory, use a different driver name and the option `-C`.
+For example, use `diff=encryptest-sub` and `git config diff.encryptest-sub.textconv "encr -C sub textconv"`.
+
+The driver writes the file to stdout.
+It does not change files.
+The content of a file tells the driver how to decrypt it, as in `encr decrypt`.
+For a temporary file, git keeps the file name, thus the driver can find the language of a test file from the extension.
+If a file contains no envelope, the driver writes the file without changes, and it does not read a key.
+If the plaintext of a data file is not UTF-8 text, the driver writes only one line: `binary data, <size> bytes, sha256 <hash>`.
+
+The driver finds the personal key in the same sequence as `encr decrypt` (see "Personal key").
+It never asks for a passphrase, because git calls it one time for each version of each file.
+Thus, a key with a passphrase cannot decrypt in the driver.
+To see the plaintext in diffs, use an age identity without a passphrase:
+
+1. Run `encr keygen -o ~/.config/encryptest/identity`.
+2. Add its public key to your keys with `encr maintainer add <name> --key <public key>`.
+3. Run `encr keys sync`.
+
+If the driver cannot decrypt an envelope of a file, it writes the file without changes, and it writes the reason on stderr.
+It exits with 0, because a different exit code stops `git diff`.
+For example, this occurs if you are not a maintainer, if your key has a passphrase, or if the epoch is not in the keyring of the work tree.
+The keyring contains all the epochs, thus the driver can decrypt the old versions of a file in the history.
+
+The driver does not restore files, and it does not lock the file `lock` (see "Restoration").
+
+The diff of a maintainer shows data in use.
+Do not copy it to a public place, for example an issue or a pull request.
+`git format-patch` does not use the driver, thus the patch contains the ciphertext.
+
+Do not set `diff.encryptest.cachetextconv`.
+With this setting, git keeps the output of the driver in the git directory (`refs/notes/textconv`).
+Then the plaintext is data at rest without encryption.
+A backup, or a push of all refs (for example `git push --mirror`), can then publish the plaintext.
 
 ## Running tests
 
@@ -450,6 +516,7 @@ Only these commands read your private personal key:
 - `encr decrypt`
 - `encr run`
 - `encr keys sync`
+- `encr textconv`, only if you set up the diff driver and the file contains an envelope (see "Diff driver")
 
 The other commands use only public keys.
 Thus, a contributor can use encryptest, and encryptest does not read the private keys of the contributor.
@@ -472,6 +539,8 @@ It asks only one time.
 It does not read the passphrase from stdin, because in `encr run` stdin is for the test command.
 If there is no terminal, the command stops with an error.
 The error tells you to run the command in a terminal, or to give a key without a passphrase with `-i` or `ENCRYPTEST_IDENTITY`.
+
+`encr textconv` does not tell you the key file, does not ask for a passphrase, and does not stop with an error (see "Diff driver").
 
 `encr keygen -o <path>` makes a new age identity file.
 The option `-o` is necessary.

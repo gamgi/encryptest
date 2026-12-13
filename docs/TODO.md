@@ -59,10 +59,22 @@ See "Data files" in `docs/design.md`.
 
 ### Diff driver
 
-- [ ] The git diff driver shows the plaintext of encrypted tests and encrypted data files.
-  The content of a file tells the driver how to decrypt it.
-  The documentation tells you to add `diff=encryptest` in `.gitattributes` for the files of `[test-files]` and of `[data-files]`.
-  Check: an end-to-end test runs `git diff` on an encrypted test and on an encrypted data file.
+See "Diff driver" in `docs/design.md`.
+
+- [ ] Add the hidden command `encr textconv <path>`.
+  It writes the decrypted file to stdout, as `encr decrypt` decrypts it, and it does not change files.
+  It reads only the keyring, not `encryptest.toml`.
+  It does not restore files and does not lock.
+  If the file contains no envelope, it does not read a key.
+  It does not ask for a passphrase.
+  If it cannot decrypt, it writes the input without changes and the reason on stderr, and it exits with 0.
+  A binary data file gives one line with the size and the SHA-256 hash.
+  Check: unit tests for a test file, a text data file, a binary data file, a file without an envelope, and a key that cannot decrypt.
+- [ ] `git diff` and `git log -p` show the plaintext of an encrypted test and of an encrypted data file.
+  Check: an end-to-end test in `tests/crypt.rs` with `diff=encryptest` and `diff.encryptest.textconv`, with the key of a maintainer and without a key.
+  Without a key, the output contains the ciphertext, and git exits with 0.
+- [ ] Mark "Git diff driver" in `README.md`.
+  Check: `README.md` and "Diff driver" in `docs/design.md` agree with the tool.
 
 ## Open questions
 
