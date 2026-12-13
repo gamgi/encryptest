@@ -13,6 +13,9 @@ At this time, these limitations apply:
   `encr ci` stops with an error if you do not give `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
+- Encryptest does not encrypt data files (see "Data files").
+  It does not read `[test-files]` and `[data-files]`.
+  It reads the settings of the test files from the table `[files]`.
 - Encryptest finds the files in `files.include` and `files.extend-include`.
   Each of these files must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   The default Python files are `test_*.py` and `*_test.py`, the files that pytest collects by default.
@@ -41,12 +44,18 @@ The configuration file is `encryptest.toml`.
 [project]
 epoch = 3                      # The epoch of the project key. The default is 1.
 
-[files]                        # Optional. The keys are the same as in ruff.
+[test-files]                   # Optional. The keys are the same as in ruff.
 include = ["*.rs", "test_*.py", "*_test.py"]  # The default is ["*.rs", "test_*.py", "*_test.py"].
 extend-include = ["*.pyw"]
 exclude = [".*/", "target/"]   # The default is [".*/", "target/"]: the hidden directories and the target directories.
 extend-exclude = ["third_party", "examples/**/test_*.py"]
 respect-gitignore = true
+
+[data-files]                   # Optional. See "Data files". The keys are the same as in [test-files], and also parts.
+include = ["**/snapshots/*.snap", "tests/golden/**"]  # The default is [].
+exclude = [".*/", "target/"]   # The default is [".*/", "target/"].
+respect-gitignore = true
+parts = ["content"]            # The parts of each data file to encrypt. The default and the only value is ["content"].
 
 [encrypt]                      # Optional. See "Encryption".
 parts = ["body"]               # The parts of each test to encrypt: "body" and "name". The default is ["body"].
@@ -69,7 +78,13 @@ To also encrypt the test names, add `"name"` to `encrypt.parts`.
 
 To keep a test in plain text, put the comment `encr-exclude` on the line before the test and its attributes or decorators.
 `encr status --check` does not report this test.
-To keep all the tests of a file in plain text, use `files.extend-exclude`.
+To keep all the tests of a file in plain text, use `test-files.extend-exclude`.
+
+If you give the path of a file, encryptest uses the file also if the configuration excludes it.
+If the file is in `data-files.include`, encryptest encrypts the whole file (see "Data files").
+Other files are test files.
+If a test file contains no tests, plain or encrypted, `encr encrypt` stops with an error.
+If the file is already an encrypted data file, `encr encrypt` does not change it.
 
 The marker has the form `encryptest <format version>e<epoch>`, for example `encryptest 1e3`.
 The format version is 1.
@@ -118,11 +133,57 @@ fn overflows() {
 A Rust test that returns a `Result` must give a value.
 Thus, the body of this test ends with `Ok(())`.
 
+### Data files
+
+A data file is a file that a test reads, for example a snapshot, a golden file or a fixture.
+`[data-files]` selects the data files.
+Encryptest encrypts each data file completely, in place.
+The path of the file does not change.
+If a file is in `[test-files]` and in `[data-files]`, it is a data file.
+
+The encrypted data file is an envelope without a comment:
+
+```
+encryptest 1e3 - see README.md
+YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
+```
+
+The marker line is the same as in a test.
+The payload is the age ciphertext of the bytes of the file.
+Thus, a data file can be a binary file, and decryption gives the same bytes.
+The file ends with a newline.
+
+A file is an encrypted data file only if these conditions are true:
+
+- The first line is a marker with a known format version.
+- Each other line contains only base64 characters, and it has a maximum of 64 characters.
+
+`encr status` gives the number of encrypted data files and the number of plain data files.
+`encr status --check` stops with an error if a file in `[data-files]` is not encrypted.
+
+`data-files.parts` accepts only `"content"`.
+Encryptest does not encrypt the names of the data files.
+If `data-files.parts` contains a different value, each command that reads `encryptest.toml` stops with an error.
+
+The names, the number and the sizes of the data files stay visible.
+Use data files to hide the data of the tests, not to keep secrets.
+All maintainers and the CI key can decrypt the data files, and a rotation does not encrypt them again.
+Keep secrets in the secret store of your CI.
+
+A person without a key can add a data file in plain text, and then run `encr encrypt`.
+To change an encrypted data file, a maintainer decrypts it.
+A plain test that reads an encrypted data file fails without the key.
+Thus, do not put the data files of plain tests in `[data-files]`.
+
 ## Decryption
 
 `encr decrypt [<path>...]` replaces each encrypted block with the plaintext test.
-Then you can change the test.
+It also replaces each encrypted data file with its plaintext.
+Then you can change the test or the data file.
 Before you commit, run `encr encrypt`.
+
+The content of a file tells encryptest how to decrypt it, not the configuration.
+`encr run` and `encr ci` decrypt in the same way.
 
 ### Cache
 
@@ -146,6 +207,11 @@ It uses each entry only one time.
 Thus, two tests with the same body do not get the same ciphertext.
 A changed test, or a test of an old epoch, gets a new ciphertext.
 `encr encrypt` does not read a private key, because it does not decrypt the payload.
+
+For each data file that `encr decrypt` decrypts, it adds one entry to the cache file of that data file.
+The entry contains the SHA-256 hash of the plaintext bytes, the epoch and the payload.
+`encr encrypt` uses the entry again with the same conditions.
+Thus, an unchanged data file keeps its ciphertext.
 
 The cache stays small and correct:
 
@@ -197,6 +263,17 @@ When the command stops, it writes the saved files back.
 This occurs on a normal exit, Ctrl-C, SIGTERM and SIGHUP.
 Thus, the ciphertext does not change, and git shows no changes.
 
+The test command can change a decrypted file, for example when it updates a snapshot.
+Restoration removes this change.
+`encr run` gives the names of the files that changed during the run.
+To keep a change, run `encr decrypt`, make the change, and then run `encr encrypt`.
+`encr ci` does not give the names.
+
+Restoration does not remove the files that the test command makes, for example `*.snap.new` and `*.pending-snap` of insta.
+These files can contain plaintext.
+Add them to `.gitignore`.
+If a new file is in `[data-files]`, `encr status --check` reports it until you run `encr encrypt`.
+
 If encryptest stops without restoration (SIGKILL or power loss), the next `encr` command restores the files first.
 It tells you the number of files that it restored.
 
@@ -207,7 +284,7 @@ Only one `encr run` or `encr ci` can run in a project at the same time.
 
 ## Running tests
 
-`encr run` and `encr ci` decrypt the tests and run the test command.
+`encr run` and `encr ci` decrypt the tests and the data files, and run the test command.
 The command sets the key and the output:
 
 | Command    | Key                 | Output                |
@@ -245,7 +322,7 @@ The option `--output <mode>` or the environment variable `ENCRYPTEST_OUTPUT` set
 This is a summary in the `aggregated` mode:
 
 ```
-decrypted 100 tests
+decrypted 100 tests and 3 files
 tests failed: 2 failed, 98 passed
 ```
 

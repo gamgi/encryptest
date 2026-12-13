@@ -166,9 +166,12 @@ Scope:
 
 - The `encr-exclude` comment for single tests in Rust and Python.
   See "Encryption" in `docs/design.md`.
-- Whole-file encryption for snapshots, golden files and fixtures.
-- A git diff driver for encrypted tests.
+- Whole-file encryption of data files: snapshots, golden files and fixtures.
+  The table `[files]` becomes `[test-files]`, and the new table `[data-files]` selects the data files.
+  See "Data files" in `docs/design.md`.
+- A git diff driver for encrypted tests and encrypted data files.
   Git calls `encr`, and encryptest does not use git to find files.
+  The content of a file tells the driver how to decrypt it.
 - Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
   These helpers are `encr`, `run_captured`, `copy_dir`, `read_files`, `temp_dir` and the other helpers that are the same as in `tests/common/mod.rs`.
   See "End-to-end tests" in `docs/patterns.md`.
@@ -177,10 +180,11 @@ Exit criteria:
 
 - In a Rust file and in a Python file, a test with `encr-exclude` stays in plain text after `encr encrypt`.
   `encr status --check` does not report this test.
-- `encr decrypt` after `encr encrypt` gives the same bytes for a snapshot file.
-- After `encr decrypt` and then `encr encrypt`, an unchanged file with whole-file encryption keeps its ciphertext.
-  The cache does the same for tests.
-- `git diff` shows the plaintext changes of an encrypted test to a maintainer.
+- `encr decrypt` after `encr encrypt` gives the same bytes for a text data file and for a binary data file.
+- After `encr decrypt` and then `encr encrypt`, an unchanged data file keeps its ciphertext.
+- After `encr run`, and after a SIGKILL and the next `encr` command, `git status` shows no changes to the data files.
+- `encr status --check` stops with an error if a file in `[data-files]` is not encrypted.
+- `git diff` shows the plaintext changes of an encrypted test and of an encrypted data file to a maintainer.
 - `tests/maintainers.rs` does not contain a copy of a helper in `tests/common/mod.rs`.
 
 ## Increment 7: Hardened mode
@@ -189,7 +193,7 @@ Goal: A project can run untrusted pull requests with `encr ci --hardened`.
 
 Scope:
 
-- In-memory decryption.
+- In-memory decryption, also of the data files.
 - A sandbox on Linux with no network access by default, and `--network allow`.
 - An error if the sandbox is not available.
 - A limit on the data that the test counts can send to the log.
@@ -203,10 +207,11 @@ Exit criteria:
 
 These items do not have an increment yet.
 
+- A git merge driver for encrypted tests and encrypted data files.
+  Git calls `encr`, and encryptest does not use git to find files.
+- Encryption of the names of the data files (`"name"` in `data-files.parts`).
 - The settings `encrypt.parts` (encryption of the test names), `encrypt.style` and `encrypt.license` (SPDX snippet tags).
 - More languages: JavaScript and TypeScript, and then other common languages.
   When there are more than two output formats, `encr ci` finds the summary only in the formats of the languages of the decrypted files.
   For example, a project with only Rust files gives only the `cargo test` format.
   Do not use the test command to find the format.
-- A git merge driver for encrypted tests.
-  Git calls `encr`, and encryptest does not use git to find files.

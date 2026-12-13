@@ -93,6 +93,9 @@ For now, Encryptest only has trusted mode.
 † The output can be redacted or aggregated.  
 †† The test summary is intended to leak as few bits of information as is practical.
 
+Encrypted data files (snapshots, golden files, fixtures) keep their names and approximate sizes visible.
+Don't use them to store secrets.
+
 Encryptest can't protect you from:
 * Malicious code that escapes sandbox (PR)
 * Faked test results (PR)
