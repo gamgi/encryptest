@@ -164,16 +164,24 @@ Goal: Maintainers can use encryptest every day without extra work.
 
 Scope:
 
-- The `encr-exclude` comment for single tests.
+- The `encr-exclude` comment for single tests in Rust and Python.
+  See "Encryption" in `docs/design.md`.
 - Whole-file encryption for snapshots, golden files and fixtures.
-- Git diff and merge drivers for encrypted tests.
+- A git diff driver for encrypted tests.
   Git calls `encr`, and encryptest does not use git to find files.
+- Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
+  These helpers are `encr`, `run_captured`, `copy_dir`, `read_files`, `temp_dir` and the other helpers that are the same as in `tests/common/mod.rs`.
+  See "End-to-end tests" in `docs/patterns.md`.
 
 Exit criteria:
 
-- A test with `encr-exclude` stays in plain text after `encr encrypt`.
+- In a Rust file and in a Python file, a test with `encr-exclude` stays in plain text after `encr encrypt`.
+  `encr status --check` does not report this test.
 - `encr decrypt` after `encr encrypt` gives the same bytes for a snapshot file.
+- After `encr decrypt` and then `encr encrypt`, an unchanged file with whole-file encryption keeps its ciphertext.
+  The cache does the same for tests.
 - `git diff` shows the plaintext changes of an encrypted test to a maintainer.
+- `tests/maintainers.rs` does not contain a copy of a helper in `tests/common/mod.rs`.
 
 ## Increment 7: Hardened mode
 
@@ -200,3 +208,5 @@ These items do not have an increment yet.
   When there are more than two output formats, `encr ci` finds the summary only in the formats of the languages of the decrypted files.
   For example, a project with only Rust files gives only the `cargo test` format.
   Do not use the test command to find the format.
+- A git merge driver for encrypted tests.
+  Git calls `encr`, and encryptest does not use git to find files.
