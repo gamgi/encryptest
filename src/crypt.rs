@@ -780,10 +780,7 @@ mod tests {
     fn textconv_without_a_key_of_a_maintainer_gives_an_error() {
         let dir = data_project("textconv-no-key");
         encrypt(&dir, std::slice::from_ref(&dir)).unwrap();
-        for (key, reason) in [
-            ("bob", "not a key of a maintainer"),
-            ("erin", "has a passphrase"),
-        ] {
+        for (key, reason) in [("bob", "no key in key file"), ("erin", "has a passphrase")] {
             for file in ["a.snap", "c.rs"] {
                 let path = dir.join(file);
                 let unlock = keys::silent_unlocker(dir.clone(), Some(key_path(key)));

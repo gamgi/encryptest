@@ -8,5 +8,8 @@ using key file [..]/tests/fixtures/keys/bob.key
 Error: src/lib.rs
 
 Caused by:
-    key file [..]/tests/fixtures/keys/bob.key is not a key of a maintainer in e1
+    no key in key file [..]/tests/fixtures/keys/bob.key is a key of a maintainer in e1
+    public keys in the file:
+      age18xhlkzcsg5m8nvmqq07ffmej3nnr8mr280em2x39fy5up9dguszs2g97lh
+    ask a maintainer to add one of these keys with encr maintainer add <name> --key <public key>, and then run encr keys sync
 '''

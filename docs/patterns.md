@@ -102,6 +102,7 @@ These are the keys:
 
 - `alice.key` and `bob.key` are age identity files.
 - `carol.key` is an `ssh-ed25519` key, and `dave.key` is an `ssh-rsa` key.
+- `dave.pem` is `dave.key` in the RSA PEM format.
 - `erin.key` is an `ssh-ed25519` key with the passphrase `erin`.
 - Each `.pub` file is the public key of an SSH key.
 

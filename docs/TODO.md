@@ -85,7 +85,7 @@ See "Personal key" in `docs/design.md`.
   The error tells the user that `encr encrypt` does not use a personal key, and that it encrypts to `.encryptest/keys/e<epoch>/public_key`.
   It gives the commands that read a personal key: `encr decrypt`, `encr run`, `encr keys sync` and `encr textconv`.
   Check: a `trycmd` case for `encr encrypt -i <path>`.
-- [ ] A personal key file gives all its keys, and the public key of each key.
+- [x] A personal key file gives all its keys, and the public key of each key.
   An age identity file gives each age key in the file.
   An SSH key file gives one key, and its public key without the passphrase.
   The age crate does not give the public key of an SSH identity, thus read it from the key file.

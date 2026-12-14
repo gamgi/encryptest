@@ -244,11 +244,7 @@ mod tests {
         .unwrap();
         let before = files_on_disk(&dir);
         let error = sync_keyring(&dir, &key_path("bob")).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("is not a key of a maintainer in e1")
-        );
+        assert!(error.to_string().contains("no key in key file"));
         assert_eq!(files_on_disk(&dir), before);
     }
 

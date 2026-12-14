@@ -13,6 +13,7 @@ use age::{
     ssh, x25519,
 };
 use anyhow::{Context, Result, anyhow, bail};
+use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::{config::Config, paths};
 
@@ -75,10 +76,30 @@ pub fn parse_recipient(key: &str) -> Result<Box<dyn age::Recipient + Send>> {
     }
 }
 
-/// A private personal key and the path of its file.
+/// The keys of a personal key file.
 pub struct PersonalKey {
     path: PathBuf,
-    identity: Box<dyn age::Identity>,
+    keys: Vec<FileKey>,
+}
+
+/// A private key in a personal key file, and its public key without a comment.
+struct FileKey {
+    public_key: String,
+    private_key: PrivateKey,
+}
+
+enum PrivateKey {
+    Age(x25519::Identity),
+    Ssh(ssh::Identity),
+}
+
+impl PrivateKey {
+    fn identity(&self) -> &dyn age::Identity {
+        match self {
+            PrivateKey::Age(identity) => identity,
+            PrivateKey::Ssh(identity) => identity,
+        }
+    }
 }
 
 /// Reads the personal key file, and reads the passphrase of an encrypted SSH key from the terminal.
@@ -94,24 +115,113 @@ fn read_personal_key_with(
 ) -> Result<PersonalKey> {
     let text = fs::read_to_string(path)
         .with_context(|| format!("cannot read key file {}", path.display()))?;
-    let identity: Box<dyn age::Identity> = match parse_identity(&text) {
-        Ok(identity) => Box::new(identity),
-        Err(_) => match ssh::Identity::from_buffer(text.as_bytes(), None) {
-            Ok(ssh::Identity::Encrypted(key)) => Box::new(ssh::Identity::from(
-                key.decrypt(passphrase()?.into())
-                    .map_err(|_| anyhow!("wrong passphrase for key file {}", path.display()))?,
-            )),
-            Ok(identity @ ssh::Identity::Unencrypted(_)) => Box::new(identity),
-            _ => bail!(
-                "cannot read key file {}: not an age key (AGE-SECRET-KEY-1...) or an SSH key",
-                path.display()
-            ),
-        },
+    let keys = match parse_identities(&text) {
+        Ok(identities) => identities
+            .into_iter()
+            .map(|identity| FileKey {
+                public_key: identity.to_public().to_string(),
+                private_key: PrivateKey::Age(identity),
+            })
+            .collect(),
+        Err(_) => {
+            let identity = match ssh::Identity::from_buffer(text.as_bytes(), None) {
+                Ok(ssh::Identity::Encrypted(key)) => ssh::Identity::from(
+                    key.decrypt(passphrase()?.into())
+                        .map_err(|_| anyhow!("wrong passphrase for key file {}", path.display()))?,
+                ),
+                Ok(identity @ ssh::Identity::Unencrypted(_)) => identity,
+                _ => bail!(
+                    "cannot read key file {}: not an age key (AGE-SECRET-KEY-1...) or an SSH key",
+                    path.display()
+                ),
+            };
+            let public_key = ssh_public_key(&text).ok_or_else(|| {
+                anyhow!("cannot read the public key in key file {}", path.display())
+            })?;
+            vec![FileKey {
+                public_key,
+                private_key: PrivateKey::Ssh(identity),
+            }]
+        }
     };
     Ok(PersonalKey {
         path: path.to_path_buf(),
-        identity,
+        keys,
     })
+}
+
+/// Gives each key in an age identity file.
+fn parse_identities(text: &str) -> Result<Vec<x25519::Identity>> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            line.parse()
+                .map_err(|_| anyhow!("not an age key (AGE-SECRET-KEY-1...)"))
+        })
+        .collect()
+}
+
+/// Gives the public key in an OpenSSH or RSA PEM private key file as `<type> <base64>`, also if the private key is encrypted.
+fn ssh_public_key(text: &str) -> Option<String> {
+    let body: String = text
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    let bytes = STANDARD.decode(body).ok()?;
+    let blob = match text
+        .trim_start()
+        .starts_with("-----BEGIN RSA PRIVATE KEY-----")
+    {
+        true => rsa_public_key_blob(&bytes)?,
+        false => openssh_public_key_blob(&bytes)?.to_vec(),
+    };
+    let key_type = str::from_utf8(ssh_string(&mut blob.as_slice())?).ok()?;
+    Some(format!("{key_type} {}", STANDARD.encode(&blob)))
+}
+
+/// Gives the public key blob, which is in the part of an `openssh-key-v1` file that is never encrypted.
+fn openssh_public_key_blob(mut bytes: &[u8]) -> Option<&[u8]> {
+    bytes = bytes.strip_prefix(b"openssh-key-v1\0")?;
+    let _cipher = ssh_string(&mut bytes)?;
+    let _kdf = ssh_string(&mut bytes)?;
+    let _kdf_options = ssh_string(&mut bytes)?;
+    let _key_count = bytes.split_off(..4)?;
+    ssh_string(&mut bytes)
+}
+
+/// Makes the `ssh-rsa` public key blob from the modulus and the exponent of a PKCS#1 private key.
+fn rsa_public_key_blob(der: &[u8]) -> Option<Vec<u8>> {
+    let mut fields = der_content(&mut &der[..])?;
+    let _version = der_content(&mut fields)?;
+    let modulus = der_content(&mut fields)?;
+    let exponent = der_content(&mut fields)?;
+    // A DER integer and an SSH mpint have the same encoding.
+    let mut blob = Vec::new();
+    for part in [b"ssh-rsa".as_slice(), exponent, modulus] {
+        blob.extend((part.len() as u32).to_be_bytes());
+        blob.extend(part);
+    }
+    Some(blob)
+}
+
+fn ssh_string<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8]> {
+    let len = u32::from_be_bytes(bytes.split_off(..4)?.try_into().ok()?);
+    bytes.split_off(..len as usize)
+}
+
+/// Reads one DER value and gives its content.
+fn der_content<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8]> {
+    let _tag = bytes.split_off_first()?;
+    let first = *bytes.split_off_first()?;
+    let len = match first < 0x80 {
+        true => first as usize,
+        false => bytes
+            .split_off(..(first & 0x7f) as usize)?
+            .iter()
+            .fold(0, |len, byte| len << 8 | *byte as usize),
+    };
+    bytes.split_off(..len)
 }
 
 fn read_passphrase_from_tty(path: &Path) -> Result<String> {
@@ -319,8 +429,18 @@ pub fn public_key(project_dir: &Path, epoch: u32) -> Result<x25519::Recipient> {
 
 /// Decrypts the project key of the epoch with the personal key.
 pub fn unlock(project_dir: &Path, epoch: u32, key: &PersonalKey) -> Result<x25519::Identity> {
-    let key_name = format!("key file {}", key.path.display());
-    unlock_with(project_dir, epoch, key.identity.as_ref(), &key_name)
+    try_unlock(project_dir, epoch, key)?.ok_or_else(|| no_maintainer_error(key, epoch))
+}
+
+fn no_maintainer_error(key: &PersonalKey, epoch: u32) -> anyhow::Error {
+    let public_keys: Vec<&str> = key.keys.iter().map(|key| key.public_key.as_str()).collect();
+    anyhow!(
+        "no key in key file {} is a key of a maintainer in e{epoch}\n\
+         public keys in the file:\n  {}\n\
+         ask a maintainer to add one of these keys with encr maintainer add <name> --key <public key>, and then run encr keys sync",
+        key.path.display(),
+        public_keys.join("\n  ")
+    )
 }
 
 /// Gives a function that unlocks the project key of an epoch, and reads the personal key only at the first call.
@@ -374,7 +494,13 @@ pub fn try_unlock(
     epoch: u32,
     key: &PersonalKey,
 ) -> Result<Option<x25519::Identity>> {
-    try_unlock_with(project_dir, epoch, key.identity.as_ref())
+    for file_key in &key.keys {
+        let project_key = try_unlock_with(project_dir, epoch, file_key.private_key.identity())?;
+        if project_key.is_some() {
+            return Ok(project_key);
+        }
+    }
+    Ok(None)
 }
 
 /// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
@@ -519,8 +645,11 @@ mod tests {
         assert_eq!(
             error.to_string(),
             format!(
-                "key file {} is not a key of a maintainer in e1",
-                unknown.display()
+                "no key in key file {} is a key of a maintainer in e1\n\
+                 public keys in the file:\n  {}\n\
+                 ask a maintainer to add one of these keys with encr maintainer add <name> --key <public key>, and then run encr keys sync",
+                unknown.display(),
+                identity.to_public()
             )
         );
     }
@@ -555,6 +684,45 @@ mod tests {
         let created = create_erin(&project_dir, 1);
         let identity = unlock(&project_dir, 1, &erin_key("erin\n").unwrap()).unwrap();
         assert_eq!(identity.to_public().to_string(), created.to_string());
+    }
+
+    fn public_keys(key: &PersonalKey) -> Vec<&str> {
+        key.keys.iter().map(|key| key.public_key.as_str()).collect()
+    }
+
+    #[test]
+    fn identity_file_gives_each_key_and_its_public_key() {
+        let dir = temp_project("two-keys");
+        let path = dir.join("identity");
+        let alice = fs::read_to_string(key_path("alice")).unwrap();
+        let bob = fs::read_to_string(key_path("bob")).unwrap();
+        fs::write(&path, alice + "\n" + &bob).unwrap();
+        let key = read_personal_key(&path).unwrap();
+        assert_eq!(
+            public_keys(&key),
+            [public_key_of("alice"), public_key_of("bob")]
+        );
+    }
+
+    #[test]
+    fn ssh_key_file_gives_the_public_key_without_the_comment() {
+        let erin = read_personal_key_with(&key_path("erin"), || Ok("erin".into())).unwrap();
+        let dave_pem = read_personal_key(&key_path("dave").with_extension("pem")).unwrap();
+        for (key, name) in [
+            (&erin, "erin"),
+            (&personal_key("carol"), "carol"),
+            (&dave_pem, "dave"),
+        ] {
+            let public_key = ssh_public_key_of(name);
+            let without_comment = public_key.rsplit_once(' ').unwrap().0;
+            assert_eq!(public_keys(key), [without_comment]);
+        }
+        let text = fs::read_to_string(key_path("erin")).unwrap();
+        assert_eq!(
+            ssh_public_key(&text).unwrap(),
+            public_keys(&erin)[0],
+            "the public key of erin.key without the passphrase"
+        );
     }
 
     #[test]
