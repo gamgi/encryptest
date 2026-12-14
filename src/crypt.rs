@@ -50,7 +50,7 @@ pub fn encrypt_source(
             .position(|entry| entry.hash == hash && entry.epoch == epoch)
         {
             Some(i) => envelope::lines(&cache.remove(i).payload, epoch, note),
-            None => envelope::encrypt(body, recipient, epoch, note)?,
+            None => envelope::encrypt(body.as_bytes(), recipient, epoch, note)?,
         };
         Ok(Some(language.render_body(test, &lines.join("\n"))))
     })

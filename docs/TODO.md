@@ -34,7 +34,7 @@ See "Data files" in `docs/design.md`.
   A file in the two tables is a data file.
   A given file path in `data-files.include` is a data file, and other given file paths are test files.
   Check: unit tests in `src/files.rs`.
-- [ ] `envelope` encrypts and decrypts bytes, and finds an encrypted data file with the conditions in "Data files".
+- [x] `envelope` encrypts and decrypts bytes, and finds an encrypted data file with the conditions in "Data files".
   Check: unit tests for a file that is not UTF-8, and for a plain file that starts with a marker.
 - [ ] `encr encrypt` and `encr decrypt` encrypt and decrypt the data files.
   The content of a file tells `encr decrypt` how to decrypt it.

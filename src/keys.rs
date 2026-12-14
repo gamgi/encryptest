@@ -484,7 +484,7 @@ mod tests {
             ("dave".to_string(), vec![ssh_public_key_of("dave")]),
         ]);
         let created = create_epoch(&project_dir, 1, &maintainers).unwrap();
-        let lines = envelope::encrypt("assert!(true);\n", &created, 1, None).unwrap();
+        let lines = envelope::encrypt(b"assert!(true);\n", &created, 1, None).unwrap();
         for name in ["alice", "carol", "dave"] {
             let identity = unlock(&project_dir, 1, &personal_key(name)).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
@@ -578,7 +578,7 @@ mod tests {
         let project_dir = temp_project("envelope");
         create_alice_and_bob(&project_dir);
         let lines = envelope::encrypt(
-            "assert!(true);\n",
+            b"assert!(true);\n",
             &public_key(&project_dir, 1).unwrap(),
             1,
             None,
