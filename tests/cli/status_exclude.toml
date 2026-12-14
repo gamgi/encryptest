@@ -1,0 +1,6 @@
+bin.name = "encr"
+args = ["status", "--check"]
+fs.sandbox = true
+stdout = '''
+0 of 1 tests are not encrypted
+'''

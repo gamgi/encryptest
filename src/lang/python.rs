@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use tree_sitter::{Node, Parser};
 
-use super::{Test, envelope, indentation};
+use super::{Test, envelope, indentation, is_excluded};
 
 pub fn find_tests(source: &str) -> Result<Vec<Test>> {
     let mut parser = Parser::new();
@@ -66,6 +66,7 @@ fn collect_tests(container: Node, source: &str, tests: &mut Vec<Test>) {
                     indent: indentation(source, definition.start_byte()).to_string(),
                     body: colon.end_byte()..body().end_byte(),
                     last_line: Ok(None),
+                    excluded: is_excluded(source, node.start_byte(), "# encr-exclude"),
                 });
             }
             "class_definition" if name.starts_with("Test") => collect_tests(body(), source, tests),
@@ -102,6 +103,7 @@ mod tests {
             indent: indent.into(),
             body: 0..0,
             last_line: Ok(None),
+            excluded: false,
         }
     }
 
@@ -145,6 +147,48 @@ mod tests {
             .map(|test| test.name)
             .collect();
         assert_eq!(names, ["test_async", "test_method", "test_nested"]);
+    }
+
+    #[test]
+    fn excluded_tests() {
+        let source = indoc! {"
+            # encr-exclude
+            def test_a():
+                pass
+            # encr-exclude
+            @mark
+            @other
+            def test_b():
+                pass
+
+            def test_c():
+                pass
+
+            class TestA:
+                # encr-exclude
+                def test_d(self):
+                    pass
+
+                @mark
+                # encr-exclude
+                def test_e(self):
+                    pass
+        "};
+        let excluded: Vec<_> = find_tests(source)
+            .unwrap()
+            .into_iter()
+            .map(|test| (test.name, test.excluded))
+            .collect();
+        assert_eq!(
+            excluded,
+            [
+                ("test_a".into(), true),
+                ("test_b".into(), true),
+                ("test_c".into(), false),
+                ("test_d".into(), true),
+                ("test_e".into(), false),
+            ]
+        );
     }
 
     #[test]

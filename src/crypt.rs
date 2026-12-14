@@ -35,7 +35,7 @@ pub fn encrypt_source(
     cache: &mut Vec<CacheEntry>,
 ) -> Result<(String, usize)> {
     replace_bodies(language, source, |test, body| {
-        if language.is_encrypted(test, body) {
+        if test.excluded || language.is_encrypted(test, body) {
             return Ok(None);
         }
         if let Err(problem) = &test.last_line {
@@ -349,6 +349,25 @@ mod tests {
                 encrypt_source(language, &encrypted, &recipient, 1, None, &mut Vec::new()).unwrap();
             assert_eq!(count, 0);
             assert_eq!(again, encrypted);
+        }
+    }
+
+    #[test]
+    fn encrypt_keeps_excluded_tests() {
+        let (_, recipient) = alice_project("exclude");
+        for (language, source) in [
+            (
+                Language::Rust,
+                "// encr-exclude\n#[test]\nfn a() -> i32 {\n    1\n}\n",
+            ),
+            (
+                Language::Python,
+                "# encr-exclude\ndef test_a():\n    assert x\n",
+            ),
+        ] {
+            let (encrypted, count) =
+                encrypt_source(language, source, &recipient, 1, None, &mut Vec::new()).unwrap();
+            assert_eq!((encrypted.as_str(), count), (source, 0));
         }
     }
 

@@ -9,9 +9,8 @@ Remove the completed tasks when the increment is complete.
 
 ### Small tasks
 
-- [ ] `encr encrypt` keeps a test with the comment `encr-exclude` in plain text, in Rust and in Python.
+- [x] `encr encrypt` keeps a test with the comment `encr-exclude` in plain text, in Rust and in Python.
   See "Encryption" in `docs/design.md`.
-  The tool does not do this yet.
   `encr status --check` does not report this test.
   Remove the limitation about `encr-exclude` from "Limitations" in `docs/design.md`, and mark the feature in `README.md`.
   Check: unit tests for Rust and Python, and a `trycmd` case for `encr status --check`.

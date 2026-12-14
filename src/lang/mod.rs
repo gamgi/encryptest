@@ -62,12 +62,23 @@ pub struct Test {
     pub body: Range<usize>,
     /// The line after the encrypted block, or the reason that the test cannot be encrypted.
     pub last_line: Result<Option<String>, String>,
+    /// The line before the test and its attributes or decorators is the comment `encr-exclude`.
+    pub excluded: bool,
 }
 
 /// Gives the envelope in a comment, without indentation, if the comment starts with a marker.
 pub fn envelope(comment: &str) -> Option<String> {
     let lines: Vec<&str> = comment.trim().lines().map(str::trim).collect();
     crate::envelope::is_marker(lines.first()?).then(|| lines.join("\n"))
+}
+
+/// Tells if the line before the line of the offset, without indentation, is the comment.
+pub fn is_excluded(source: &str, offset: usize, comment: &str) -> bool {
+    let line_start = source[..offset].rfind('\n').map_or(0, |i| i + 1);
+    source[..line_start]
+        .lines()
+        .next_back()
+        .is_some_and(|line| line.trim() == comment)
 }
 
 pub fn indentation(source: &str, offset: usize) -> &str {

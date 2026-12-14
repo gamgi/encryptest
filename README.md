@@ -158,7 +158,7 @@ General:
 - [ ] Support for most common languages
 - [ ] Configurable encryption level (test body, name)
 - [x] Configurable file inclusion and exclusion
-- [ ] Excluding single tests with a comment
+- [x] Excluding single tests with a comment
 - [x] Automatically decrypting when running tests
 - [x] Automatic restoration after interruption
 - [ ] Git diff driver for encrypted tests and data files

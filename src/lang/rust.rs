@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use tree_sitter::{Node, Parser};
 
-use super::{Test, envelope, indentation};
+use super::{Test, envelope, indentation, is_excluded};
 
 pub fn find_tests(source: &str) -> Result<Vec<Test>> {
     let mut parser = Parser::new();
@@ -64,11 +64,14 @@ fn collect_tests(node: Node, source: &str, tests: &mut Vec<Test>) {
             let body = node
                 .child_by_field_name("body")
                 .expect("function has a body");
+            let first_attribute = attributes.last().and_then(Node::parent);
+            let start = first_attribute.unwrap_or(node).start_byte();
             tests.push(Test {
                 name: source[name.byte_range()].to_string(),
                 indent: indentation(source, node.start_byte()).to_string(),
                 body: body.start_byte() + 1..body.end_byte() - 1,
                 last_line: last_line(node, &attributes, source),
+                excluded: is_excluded(source, start, "// encr-exclude"),
             });
             return;
         }
@@ -171,6 +174,7 @@ mod tests {
             indent: indent.into(),
             body: 0..0,
             last_line: Ok(last_line.map(Into::into)),
+            excluded: false,
         }
     }
 
@@ -311,6 +315,49 @@ mod tests {
             .map(|test| test.name)
             .collect();
         assert_eq!(names, ["a", "b", "c", "d", "e", "f"]);
+    }
+
+    #[test]
+    fn excluded_tests() {
+        let source = indoc! {"
+            // encr-exclude
+            #[test]
+            fn a() {}
+
+            #[test]
+            fn b() {}
+
+            mod tests {
+                // encr-exclude
+                #[tokio::test]
+                // Comment.
+                #[should_panic]
+                async fn c() {}
+
+                #[test]
+                // encr-exclude
+                fn d() {}
+
+                /// encr-exclude
+                #[test]
+                fn e() {}
+            }
+        "};
+        let excluded: Vec<_> = find_tests(source)
+            .unwrap()
+            .into_iter()
+            .map(|test| (test.name, test.excluded))
+            .collect();
+        assert_eq!(
+            excluded,
+            [
+                ("a".into(), true),
+                ("b".into(), false),
+                ("c".into(), true),
+                ("d".into(), false),
+                ("e".into(), false),
+            ]
+        );
     }
 
     #[test]

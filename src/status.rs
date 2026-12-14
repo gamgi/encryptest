@@ -19,9 +19,10 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
     let mut total = 0;
     for (path, source) in files {
         let language = Language::of(path)?;
-        let tests = language
+        let mut tests = language
             .find_tests(source)
             .with_context(|| path.display().to_string())?;
+        tests.retain(|test| !test.excluded);
         total += tests.len();
         for test in tests {
             if !language.is_encrypted(&test, &source[test.body.clone()]) {
@@ -95,6 +96,24 @@ mod tests {
                 src/lib.rs: plain
                 6 of 10 tests are not encrypted
             "}
+        );
+    }
+
+    #[test]
+    fn does_not_report_excluded_tests() {
+        let files = [
+            (
+                PathBuf::from("src/lib.rs"),
+                "// encr-exclude\n#[test]\nfn plain() {}\n".to_string(),
+            ),
+            (
+                PathBuf::from("test_a.py"),
+                "# encr-exclude\ndef test_plain():\n    pass\n".to_string(),
+            ),
+        ];
+        assert_eq!(
+            report(&files).unwrap(),
+            ("0 of 0 tests are not encrypted\n".to_string(), 0)
         );
     }
 

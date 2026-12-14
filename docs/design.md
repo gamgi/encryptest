@@ -33,8 +33,6 @@ At this time, these limitations apply:
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[files]`, `encrypt.note` and `[maintainers]`.
   It accepts `encrypt.parts`, `encrypt.style` and `encrypt.license`, but it ignores them.
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
-- Encryptest does not use the `encr-exclude` comment.
-  To keep the tests of a file in plain text, use `files.extend-exclude`.
 
 ## Configuration
 
@@ -77,7 +75,11 @@ The encrypted block is the envelope: the marker line and the payload.
 To also encrypt the test names, add `"name"` to `encrypt.parts`.
 
 To keep a test in plain text, put the comment `encr-exclude` on the line before the test and its attributes or decorators.
+In Rust, the line is `// encr-exclude`.
+In Python, the line is `# encr-exclude`.
+The line can have indentation, but no other text.
 `encr status --check` does not report this test.
+`encr decrypt`, `encr run` and `encr ci` decrypt this test if it is encrypted.
 To keep all the tests of a file in plain text, use `test-files.extend-exclude`.
 
 If you give the path of a file, encryptest uses the file also if the configuration excludes it.
