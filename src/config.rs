@@ -11,6 +11,8 @@ pub struct Config {
     pub project: Project,
     #[serde(rename = "test-files", alias = "files")]
     pub test_files: Option<Files>,
+    #[serde(rename = "data-files")]
+    pub data_files: Option<DataFiles>,
     pub encrypt: Option<Encrypt>,
     #[serde(default)]
     pub maintainers: BTreeMap<String, Vec<String>>,
@@ -48,6 +50,36 @@ impl Default for Files {
             respect_gitignore: true,
         }
     }
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct DataFiles {
+    pub include: Vec<String>,
+    pub extend_include: Vec<String>,
+    pub exclude: Vec<String>,
+    pub extend_exclude: Vec<String>,
+    pub respect_gitignore: bool,
+    pub parts: Vec<DataPart>,
+}
+
+impl Default for DataFiles {
+    fn default() -> Self {
+        Self {
+            include: Vec::new(),
+            extend_include: Vec::new(),
+            exclude: vec![".*/".into(), "target/".into()],
+            extend_exclude: Vec::new(),
+            respect_gitignore: true,
+            parts: vec![DataPart::Content],
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DataPart {
+    Content,
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
@@ -232,6 +264,12 @@ mod tests {
         extend-exclude = ["third_party", "examples/**/test_*.py"]
         respect-gitignore = true
 
+        [data-files]                   # Optional. See "Data files". The keys are the same as in [test-files], and also parts.
+        include = ["**/snapshots/*.snap", "tests/golden/**"]  # The default is [].
+        exclude = [".*/", "target/"]   # The default is [".*/", "target/"].
+        respect-gitignore = true
+        parts = ["content"]            # The parts of each data file to encrypt. The default and the only value is ["content"].
+
         [encrypt]                      # Optional. See "Encryption".
         parts = ["body"]               # The parts of each test to encrypt: "body" and "name". The default is ["body"].
         style = "block"                # The comment style of the encrypted block. The default is "block".
@@ -341,6 +379,31 @@ mod tests {
             let config = parse(&format!("[{table}]\nextend-exclude = [\"x\"]")).unwrap();
             assert_eq!(config.test_files.unwrap().extend_exclude, ["x"]);
         }
+    }
+
+    #[test]
+    fn data_files_has_defaults() {
+        let config = parse("[data-files]").unwrap();
+        let expected = DataFiles {
+            include: vec![],
+            extend_include: vec![],
+            exclude: vec![".*/".into(), "target/".into()],
+            extend_exclude: vec![],
+            respect_gitignore: true,
+            parts: vec![DataPart::Content],
+        };
+        assert_eq!(config.data_files.unwrap(), expected);
+    }
+
+    #[test]
+    fn data_files_parts_accepts_only_content() {
+        let error = parse("[data-files]\nparts = [\"name\"]").unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("unknown variant `name`, expected `content`"),
+            "{error}"
+        );
     }
 
     #[test]

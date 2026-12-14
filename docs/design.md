@@ -14,7 +14,7 @@ At this time, these limitations apply:
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest does not encrypt data files (see "Data files").
-  It does not read `[data-files]`.
+  It reads `[data-files]`, but it does not use it.
 - Encryptest finds the files in `test-files.include` and `test-files.extend-include`.
   Each of these files must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   The default Python files are `test_*.py` and `*_test.py`, the files that pytest collects by default.

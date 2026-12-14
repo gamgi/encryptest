@@ -28,7 +28,7 @@ See "Data files" in `docs/design.md`.
   The error messages give `test-files.extend-exclude`.
   Add an entry to `CHANGELOG.md`.
   Check: a unit test reads each of the two tables, and a unit test gives the error for the two tables.
-- [ ] Add the table `[data-files]` with its defaults and the key `parts`.
+- [x] Add the table `[data-files]` with its defaults and the key `parts`.
   Check: a unit test gives the defaults, and a unit test gives an error for `parts = ["name"]`.
 - [ ] `files::find` gives each file with its kind: test file or data file.
   A file in the two tables is a data file.
