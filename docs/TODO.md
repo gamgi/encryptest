@@ -41,7 +41,7 @@ See "Data files" in `docs/design.md`.
   `encr encrypt` skips a given file that is already an encrypted data file.
   It stops with an error if a given test file contains no tests.
   Check: unit tests in `src/crypt.rs`.
-- [ ] The cache keeps the ciphertext of an unchanged data file.
+- [x] The cache keeps the ciphertext of an unchanged data file.
   Check: a unit test does `decrypt` and then `encrypt`, and the bytes do not change.
 - [ ] `encr run` and `encr ci` decrypt the data files.
   The summary of `encr ci` is `decrypted N tests and M files`.

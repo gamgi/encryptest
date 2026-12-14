@@ -18,7 +18,7 @@ use crate::{
     paths,
 };
 
-/// The saved payload of a decrypted test, so that `encr encrypt` can write the same ciphertext again.
+/// The saved payload of a decrypted test or data file, so that `encr encrypt` can write the same ciphertext again.
 #[derive(Debug)]
 pub struct CacheEntry {
     hash: String,
@@ -46,16 +46,36 @@ pub fn encrypt_source(
                 test.name
             );
         }
-        let hash = hash(body);
-        let lines = match cache
-            .iter()
-            .position(|entry| entry.hash == hash && entry.epoch == epoch)
-        {
-            Some(i) => envelope::lines(&cache.remove(i).payload, epoch, note),
-            None => envelope::encrypt(body.as_bytes(), recipient, epoch, note)?,
-        };
+        let lines = envelope_lines(body.as_bytes(), recipient, epoch, note, cache)?;
         Ok(Some(language.render_body(test, &lines.join("\n"))))
     })
+}
+
+/// Gives the envelope lines of the plaintext.
+/// Uses the payload of the first matching entry of the cache, and removes the entry.
+fn envelope_lines(
+    plaintext: &[u8],
+    recipient: &x25519::Recipient,
+    epoch: u32,
+    note: Option<&str>,
+    cache: &mut Vec<CacheEntry>,
+) -> Result<Vec<String>> {
+    let hash = hash(plaintext);
+    match cache
+        .iter()
+        .position(|entry| entry.hash == hash && entry.epoch == epoch)
+    {
+        Some(i) => Ok(envelope::lines(&cache.remove(i).payload, epoch, note)),
+        None => envelope::encrypt(plaintext, recipient, epoch, note),
+    }
+}
+
+fn cache_entry(plaintext: &[u8], epoch: u32, envelope: &str) -> CacheEntry {
+    CacheEntry {
+        hash: hash(plaintext),
+        epoch,
+        payload: envelope::payload(envelope),
+    }
 }
 
 /// Gives the source with each encrypted test body decrypted, and the number of changed tests.
@@ -80,17 +100,13 @@ fn decrypt_source_to_cache(
         };
         let epoch = envelope::epoch(&envelope)?;
         let body = envelope::decrypt(&envelope, &identity(epoch)?)?;
-        cache.push(CacheEntry {
-            hash: hash(&body),
-            epoch,
-            payload: envelope::payload(&envelope),
-        });
+        cache.push(cache_entry(body.as_bytes(), epoch, &envelope));
         Ok(Some(body))
     })
 }
 
-fn hash(body: &str) -> String {
-    Sha256::digest(body)
+fn hash(plaintext: &[u8]) -> String {
+    Sha256::digest(plaintext)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
@@ -102,18 +118,23 @@ fn encrypt_data(
     recipient: &x25519::Recipient,
     epoch: u32,
     note: Option<&str>,
+    cache: &mut Vec<CacheEntry>,
 ) -> Result<Vec<u8>> {
-    let lines = envelope::encrypt(content, recipient, epoch, note)?;
+    let lines = envelope_lines(content, recipient, epoch, note, cache)?;
     Ok((lines.join("\n") + "\n").into_bytes())
 }
 
-/// Gives the plaintext of an encrypted data file.
+/// Gives the plaintext of an encrypted data file, and adds an entry to the cache.
 fn decrypt_data(
     content: &[u8],
     mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
+    cache: &mut Vec<CacheEntry>,
 ) -> Result<Vec<u8>> {
     let envelope = str::from_utf8(content)?;
-    envelope::decrypt_bytes(envelope, &identity(envelope::epoch(envelope)?)?)
+    let epoch = envelope::epoch(envelope)?;
+    let plaintext = envelope::decrypt_bytes(envelope, &identity(epoch)?)?;
+    cache.push(cache_entry(&plaintext, epoch, envelope));
+    Ok(plaintext)
 }
 
 pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
@@ -137,9 +158,13 @@ pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
                 None => Vec::new(),
             };
             let changed = match kind {
-                Kind::Data => {
-                    Changed::Data(encrypt_data(content, &recipient, epoch, note.as_deref())?)
-                }
+                Kind::Data => Changed::Data(encrypt_data(
+                    content,
+                    &recipient,
+                    epoch,
+                    note.as_deref(),
+                    &mut cache,
+                )?),
                 Kind::Test => {
                     let language = Language::of(path)?;
                     let source = str::from_utf8(content)?;
@@ -189,7 +214,7 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
         |path, kind, content| {
             let mut cache = Vec::new();
             let changed = if envelope::is_encrypted_data(content) {
-                Changed::Data(decrypt_data(content, &mut project_keys)?)
+                Changed::Data(decrypt_data(content, &mut project_keys, &mut cache)?)
             } else if kind == Kind::Test {
                 let language = Language::of(path)?;
                 let source = str::from_utf8(content)?;
@@ -635,6 +660,22 @@ mod tests {
         assert_eq!(fs::read(dir.join("a.snap")).unwrap(), b"snapshot\n");
         assert_eq!(fs::read(dir.join("b.bin")).unwrap(), BINARY);
         assert_eq!(fs::read_to_string(dir.join("c.rs")).unwrap(), TWO_TESTS);
+    }
+
+    #[test]
+    fn unchanged_data_file_gets_the_same_bytes_from_the_cache() {
+        let dir = data_project("data-cache");
+        let all = [dir.clone()];
+        encrypt(&dir, &all).unwrap();
+        let encrypted = ["a.snap", "b.bin"].map(|file| fs::read(dir.join(file)).unwrap());
+        decrypt(&dir, &all, Some(&key_path("alice"))).unwrap();
+        fs::write(dir.join("a.snap"), "changed\n").unwrap();
+
+        encrypt(&dir, &all).unwrap();
+        assert_eq!(fs::read(dir.join("b.bin")).unwrap(), encrypted[1]);
+        let snapshot = fs::read(dir.join("a.snap")).unwrap();
+        assert!(envelope::is_encrypted_data(&snapshot));
+        assert_ne!(snapshot, encrypted[0]);
     }
 
     #[test]
