@@ -32,7 +32,6 @@ At this time, these limitations apply:
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
 - Encryptest uses only the first key in an age identity file (see "Personal key").
   It tries the key on each `.age` file of the epoch, and it does not tell you the name of the maintainer.
-  `encr status` does not give the name of the maintainer of your key.
 
 ## Configuration
 
@@ -518,17 +517,15 @@ age -d -i ~/.ssh/id_ed25519 .encryptest/keys/e2/alice.age
 
 ### Personal key
 
-Only these commands use your private personal key to decrypt:
+Only these commands read your private personal key:
 
 - `encr decrypt`
 - `encr run`
 - `encr keys sync`
 - `encr textconv`, only if you set up the diff driver and the file contains an envelope (see "Diff driver")
 
-`encr status` reads your personal key file only to get your public keys (see "Status of your key").
-It does not decrypt with the private keys.
 The other commands do not read your personal key file.
-Thus, a contributor can use encryptest, and encryptest does not decrypt with the private keys of the contributor.
+Thus, a contributor can use encryptest, and encryptest does not read the private keys of the contributor.
 
 The commands find the personal key file in this sequence:
 
@@ -618,22 +615,6 @@ encr keygen -o - >> ~/.config/encryptest/identity
 The file exists, thus its permissions do not change.
 Each command writes the public key of the new key to stderr.
 To use the new key in a project, a maintainer adds the public key with `encr maintainer add <name> --key <public key>`, and then runs `encr keys sync` (see "Maintainers").
-
-#### Status of your key
-
-`encr status` gives the name of the maintainer of your key.
-It finds the personal key file in the same sequence as `encr decrypt`, thus it also accepts `-i <path>`.
-It compares the public keys of the file with the `<name>.recipients` files of the current epoch.
-It does not ask for a passphrase, and it does not decrypt a `.age` file.
-
-`encr status` gives one of these lines:
-
-- `personal key: <path> (<name>)` if a key in the file matches the maintainer `<name>`.
-- `personal key: no key in <path> is in the keyring` if no key in the file matches a maintainer.
-- `personal key: cannot read <path>: <reason>` if the command cannot get the public keys from the file.
-
-If no personal key file exists, `encr status` does not give a line about the key.
-The line about the key does not change the exit code of `encr status --check`.
 
 ### Integrity
 
