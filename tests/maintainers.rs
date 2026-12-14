@@ -15,6 +15,7 @@ const TESTS: Fixture = Fixture {
     dir: "rust",
     files: &["src/lib.rs", "tests/integration.rs"],
 };
+const BOB: &str = "age18xhlkzcsg5m8nvmqq07ffmej3nnr8mr280em2x39fy5up9dguszs2g97lh";
 const ADDED_TEST: &str = "#[test]\nfn added() {\n    assert_eq!(1 + 1, 2);\n}\n";
 
 /// Copies the test files of the Rust fixture and makes alice the first maintainer.
@@ -191,4 +192,32 @@ fn passphrase_key_without_terminal_gives_an_error() {
     );
     assert!(log.contains(&error), "{log}");
     assert_eq!(read_files(&TESTS, &dir), encrypted);
+}
+
+#[test]
+fn identity_file_with_two_keys_decrypts_two_projects() {
+    let home = temp_dir("two-keys-home");
+    let identity = home.join(".config/encryptest/identity");
+    fs::create_dir_all(identity.parent().unwrap()).unwrap();
+    let alice = fs::read_to_string(key("alice.key")).unwrap();
+    let bob = fs::read_to_string(key("bob.key")).unwrap();
+    fs::write(&identity, alice + "\n" + &bob).unwrap();
+    for (name, public_key) in [("alice", ALICE), ("bob", BOB)] {
+        let dir = copy_fixture(&TESTS, &format!("two-keys-{name}"));
+        let plaintext = read_files(&TESTS, &dir);
+        encr_ok(&dir, &["init", "--name", name, "--key", public_key]);
+        encr_ok(&dir, &["encrypt", "."]);
+        assert_ne!(read_files(&TESTS, &dir), plaintext);
+
+        let mut decrypt = encr(&dir);
+        decrypt
+            .args(["decrypt", "."])
+            .env("HOME", &home)
+            .env_remove("ENCRYPTEST_IDENTITY");
+        let (success, log) = run_captured(&mut decrypt);
+        assert!(success, "{log}");
+        let message = format!("using key file {} ({name})", identity.display());
+        assert!(log.contains(&message), "{log}");
+        assert_eq!(read_files(&TESTS, &dir), plaintext, "{name}");
+    }
 }

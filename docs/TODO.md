@@ -98,7 +98,7 @@ See "Personal key" in `docs/design.md`.
   If no key matches, the error gives the public keys that the command tried, and tells the user to ask a maintainer to add a key with `encr maintainer add <name> --key <public key>` and then to run `encr keys sync`.
   Check: unit tests in `src/keys.rs` for a file with the keys of alice and bob, for a key that does not match, and for `erin.key` that does not match.
   For `erin.key`, the test gives a passphrase reader that fails the test.
-- [ ] With two keys in `~/.config/encryptest/identity`, `encr decrypt` decrypts the tests of two projects with different maintainers.
+- [x] With two keys in `~/.config/encryptest/identity`, `encr decrypt` decrypts the tests of two projects with different maintainers.
   Check: an end-to-end test in `tests/maintainers.rs` sets `HOME` to a temporary directory and does not give `-i` or `ENCRYPTEST_IDENTITY`.
 - [ ] Remove the limitation about the personal key file from "Limitations" in `docs/design.md`.
   Add an entry to `CHANGELOG.md`.
