@@ -11,13 +11,13 @@ use std::{
 };
 
 use common::{
-    DATA_FILES, PYTEST, PYTHON, RUST, encr, encrypted_fixture, encrypted_fixture_with_data, git,
-    key, read_data_files, read_files, run_captured,
+    PYTEST, PYTHON, RUST, encr, encrypted_fixture, fixture_dir, git, key, read_files, run_captured,
 };
 
 #[test]
 fn run_cargo_test_restores_the_files() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "run");
+    commit_all(&dir);
     let (success, log) = run_captured(
         encr(&dir)
             .arg("run")
@@ -27,15 +27,20 @@ fn run_cargo_test_restores_the_files() {
     );
     assert!(success, "{log}");
     assert_eq!(read_files(&RUST, &dir), encrypted);
-    assert!(!dir.join(".encryptest/run/backup").exists());
+    // Cargo makes the untracked files Cargo.lock and target/.
+    let status = git(&dir, &["status", "--porcelain", "--untracked-files=no"]);
+    assert_eq!(status, "");
+    assert!(!dir.join(".git/encryptest/%2F/backup").exists());
 }
 
 #[test]
 fn run_decrypts_the_data_files() {
-    let (dir, encrypted) = encrypted_fixture_with_data(&RUST, "run-data");
-    let [(text, plain_text), (binary, plain_binary)] = DATA_FILES;
-    fs::write(dir.join("expected.bin"), plain_binary).unwrap();
-    let script = format!("cat {text} && cmp {binary} expected.bin");
+    let (dir, encrypted) = encrypted_fixture(&RUST, "run-data");
+    let plain = fixture_dir(&RUST).join("data");
+    let script = format!(
+        "cat data/text.txt && cmp data/binary.bin {}/binary.bin",
+        plain.display()
+    );
     let (success, log) = run_captured(
         encr(&dir)
             .arg("run")
@@ -44,9 +49,9 @@ fn run_decrypts_the_data_files() {
             .args(["--", "sh", "-c", &script]),
     );
     assert!(success, "{log}");
-    assert!(log.contains(str::from_utf8(plain_text).unwrap()), "{log}");
-    assert!(log.contains(&format!("decrypted ./{binary}")), "{log}");
-    assert_eq!(read_data_files(&dir), encrypted);
+    assert!(log.contains("secret text"), "{log}");
+    assert!(log.contains("decrypted ./data/binary.bin"), "{log}");
+    assert_eq!(read_files(&RUST, &dir), encrypted);
 }
 
 #[test]
@@ -212,8 +217,8 @@ fn commit_all(dir: &Path) {
     git(dir, &["commit", "--quiet", "-m", "encrypted"]);
 }
 
-/// Runs `git status` with `encr run` and checks that git shows only the decrypted test files.
-fn assert_run_shows_only_the_tests(project_dir: &Path, lock: &Path) {
+/// Runs `git status` with `encr run` and checks that git shows only the decrypted test files and data files.
+fn assert_run_shows_only_the_decrypted_files(project_dir: &Path, lock: &Path) {
     let output = encr(project_dir)
         .arg("run")
         .arg("-i")
@@ -230,14 +235,14 @@ fn assert_run_shows_only_the_tests(project_dir: &Path, lock: &Path) {
     assert!(output.status.success(), "{output:?}");
     let status = String::from_utf8(output.stdout).unwrap();
     let modified = status.lines().filter(|line| line.starts_with(" M "));
-    assert_eq!(modified.count(), 2, "{status}");
-    assert_eq!(status.lines().count(), 2, "{status}");
+    assert_eq!(modified.count(), 4, "{status}");
+    assert_eq!(status.lines().count(), 4, "{status}");
     assert!(lock.exists());
     assert_eq!(git(project_dir, &["status", "--porcelain"]), "");
 }
 
 #[test]
-fn run_in_a_git_worktree_changes_only_the_tests() {
+fn run_in_a_git_worktree_changes_only_the_decrypted_files() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "worktree-main");
     commit_all(&dir);
     let tree = dir.with_file_name(format!("encryptest-{}-worktree", std::process::id()));
@@ -247,12 +252,12 @@ fn run_in_a_git_worktree_changes_only_the_tests() {
         &["worktree", "add", "--quiet", tree.to_str().unwrap()],
     );
     let tree_git_dir = dir.join(".git/worktrees").join(tree.file_name().unwrap());
-    assert_run_shows_only_the_tests(&tree, &tree_git_dir.join("encryptest/%2F/lock"));
+    assert_run_shows_only_the_decrypted_files(&tree, &tree_git_dir.join("encryptest/%2F/lock"));
     assert_eq!(read_files(&RUST, &tree), encrypted);
 }
 
 #[test]
-fn run_in_a_subdirectory_of_a_git_repository_changes_only_the_tests() {
+fn run_in_a_subdirectory_of_a_git_repository_changes_only_the_decrypted_files() {
     let (project, encrypted) = encrypted_fixture(&RUST, "subdirectory-project");
     let repo = project.with_file_name(format!("encryptest-{}-repo", std::process::id()));
     fs::remove_dir_all(&repo).ok();
@@ -261,13 +266,14 @@ fn run_in_a_subdirectory_of_a_git_repository_changes_only_the_tests() {
     fs::create_dir(repo.join("a")).unwrap();
     fs::rename(&project, &dir).unwrap();
     commit_all(&repo);
-    assert_run_shows_only_the_tests(&dir, &repo.join(".git/encryptest/%2Fa%2Fb/lock"));
+    assert_run_shows_only_the_decrypted_files(&dir, &repo.join(".git/encryptest/%2Fa%2Fb/lock"));
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }
 
 #[test]
 fn next_command_restores_the_files_after_sigkill() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "sigkill");
+    commit_all(&dir);
     let mut child = encr(&dir)
         .arg("run")
         .arg("-i")
@@ -283,13 +289,12 @@ fn next_command_restores_the_files_after_sigkill() {
     child.kill().unwrap();
     child.wait().unwrap();
     assert_ne!(read_files(&RUST, &dir), encrypted);
-    assert!(dir.join(".encryptest/run/backup").exists());
+    let backup = dir.join(".git/encryptest/%2F/backup");
+    assert!(backup.exists());
     let (success, log) = run_captured(encr(&dir).arg("status"));
     assert!(success, "{log}");
-    assert!(
-        log.contains("restored 2 files from .encryptest/run/backup"),
-        "{log}"
-    );
+    assert!(log.contains("restored 4 files from"), "{log}");
     assert_eq!(read_files(&RUST, &dir), encrypted);
-    assert!(!dir.join(".encryptest/run/backup").exists());
+    assert_eq!(git(&dir, &["status", "--porcelain"]), "");
+    assert!(!backup.exists());
 }

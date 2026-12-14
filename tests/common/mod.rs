@@ -14,12 +14,24 @@ pub struct Fixture {
 
 pub const RUST: Fixture = Fixture {
     dir: "rust",
-    files: &["Cargo.toml", "src/lib.rs", "tests/integration.rs"],
+    files: &[
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/integration.rs",
+        "data/text.txt",
+        "data/binary.bin",
+    ],
 };
 
 pub const PYTHON: Fixture = Fixture {
     dir: "python",
-    files: &["pyproject.toml", "calc.py", "tests/test_calc.py"],
+    files: &[
+        "pyproject.toml",
+        "calc.py",
+        "tests/test_calc.py",
+        "data/text.txt",
+        "data/binary.bin",
+    ],
 };
 
 pub fn key(name: &str) -> String {
@@ -41,39 +53,6 @@ pub fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>
     let dir = copy_fixture(fixture, name);
     let encrypted = encrypt_fixture(fixture, &dir);
     (dir, encrypted)
-}
-
-pub const DATA_FILES: [(&str, &[u8]); 2] = [
-    ("data/text.txt", b"secret text\n"),
-    ("data/binary.bin", &[0, 159, 146, 150, 255]),
-];
-
-/// Copies the fixture project, adds the data files, encrypts it for alice and gives the bytes of the data files.
-pub fn encrypted_fixture_with_data(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>>) {
-    let dir = copy_fixture(fixture, name);
-    fs::create_dir(dir.join("data")).unwrap();
-    for (file, content) in DATA_FILES {
-        fs::write(dir.join(file), content).unwrap();
-    }
-    encr_ok(&dir, &["init", "--name", "alice", "--key", ALICE]);
-    let config = dir.join("encryptest.toml");
-    let text = fs::read_to_string(&config).unwrap() + "\n[data-files]\ninclude = [\"data/**\"]\n";
-    fs::write(&config, text).unwrap();
-    encr_ok(&dir, &["encrypt", "."]);
-    let encrypted = read_data_files(&dir);
-    assert!(
-        encrypted
-            .iter()
-            .all(|content| content.starts_with(b"encryptest "))
-    );
-    (dir, encrypted)
-}
-
-pub fn read_data_files(dir: &Path) -> Vec<Vec<u8>> {
-    DATA_FILES
-        .iter()
-        .map(|(file, _)| fs::read(dir.join(file)).unwrap())
-        .collect()
 }
 
 pub fn encr_ok(dir: &Path, args: &[&str]) -> String {
@@ -100,11 +79,16 @@ pub fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// Gives the path of the original fixture project.
+pub fn fixture_dir(fixture: &Fixture) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture.dir)
+}
+
 pub fn copy_fixture(fixture: &Fixture, name: &str) -> PathBuf {
     let dir = temp_dir(name);
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(fixture.dir);
+    let source = fixture_dir(fixture);
     for file in fixture.files {
         fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
         fs::copy(source.join(file), dir.join(file)).unwrap();
@@ -112,11 +96,21 @@ pub fn copy_fixture(fixture: &Fixture, name: &str) -> PathBuf {
     dir
 }
 
-/// Encrypts the copy of the fixture project for alice and gives the bytes of the files.
+/// Encrypts the tests and the data files of the copy of the fixture project for alice, and gives the bytes of the files.
 pub fn encrypt_fixture(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
     encr_ok(dir, &["init", "--name", "alice", "--key", ALICE]);
+    let config = dir.join("encryptest.toml");
+    let text = fs::read_to_string(&config).unwrap() + "\n[data-files]\ninclude = [\"data/\"]\n";
+    fs::write(&config, text).unwrap();
     encr_ok(dir, &["encrypt", "."]);
-    read_files(fixture, dir)
+    let encrypted = read_files(fixture, dir);
+    for (file, content) in fixture.files.iter().zip(&encrypted) {
+        assert_eq!(
+            file.starts_with("data/"),
+            content.starts_with(b"encryptest ")
+        );
+    }
+    encrypted
 }
 
 /// Gives the success of the command and its stdout and stderr.

@@ -51,7 +51,7 @@ See "Data files" in `docs/design.md`.
 - [x] `encr status` gives the number of encrypted and plain data files.
   `encr status --check` stops with an error for a plain data file.
   Check: a `trycmd` case.
-- [ ] The fixture projects have a text data file and a binary data file.
+- [x] The fixture projects have a text data file and a binary data file.
   Check: the end-to-end tests do `encr decrypt` and then `encr encrypt`, `encr run`, and `encr run` with SIGKILL, and then `git status` shows no changes.
 - [ ] Update "Limitations" in `docs/design.md`, and mark "Whole-file encryption" in `README.md`.
   Check: the documents agree with the tool.
