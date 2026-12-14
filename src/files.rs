@@ -61,7 +61,7 @@ pub fn find(
     let mut files = Vec::new();
     for path in paths {
         if !path.is_dir() {
-            let kind = if data.included.matched(path, false).is_ignore() {
+            let kind = if is_included(&data.included, path) {
                 Kind::Data
             } else {
                 Kind::Test
@@ -96,11 +96,23 @@ fn walk(project_dir: &Path, dir: &Path, selection: &Selection) -> Result<Vec<Pat
     let mut files = Vec::new();
     for entry in walk {
         let path = entry?.into_path();
-        if path.is_file() && selection.included.matched(&path, false).is_ignore() {
+        if path.is_file() && is_included(&selection.included, &path) {
             files.push(path);
         }
     }
     Ok(files)
+}
+
+/// Matches the file, and each directory above it as in gitignore, for example `data/`.
+fn is_included(included: &Gitignore, file: &Path) -> bool {
+    // `matched_path_or_any_parents` panics for a path outside the root.
+    let outside = file.has_root() && !file.starts_with(included.path());
+    let matched = if outside {
+        included.matched(file, false)
+    } else {
+        included.matched_path_or_any_parents(file, false)
+    };
+    matched.is_ignore()
 }
 
 fn matcher(project_dir: &Path, pattern_lists: &[&Vec<String>; 2]) -> Result<Gitignore> {
@@ -328,5 +340,46 @@ mod tests {
         let found = find(&dir, &given, &Files::default(), &data_files).unwrap();
         let kinds: Vec<Kind> = found.into_iter().map(|(_, kind)| kind).collect();
         assert_eq!(kinds, [Kind::Data, Kind::Test, Kind::Data]);
+    }
+
+    #[test]
+    fn directory_pattern_selects_the_files_in_the_directory() {
+        let files = [
+            "data/a.bin",
+            "data/b/c.txt",
+            "d.txt",
+            "tests/e.txt",
+            "tests/f.rs",
+        ];
+        let dir = temp_project("directories", &files);
+        let test_files = Files {
+            include: vec!["tests/".into()],
+            ..Files::default()
+        };
+        let data_files = DataFiles {
+            include: vec!["data/".into()],
+            ..DataFiles::default()
+        };
+        let mut paths = vec![dir.clone()];
+        paths.extend(["data/a.bin", "d.txt"].map(|file| dir.join(file)));
+        let found = find(&dir, &paths, &test_files, &data_files).unwrap();
+        let relative: Vec<_> = found
+            .iter()
+            .map(|(file, kind)| (file.strip_prefix(&dir).unwrap().to_str().unwrap(), *kind))
+            .collect();
+        assert_eq!(
+            relative,
+            [
+                ("data/a.bin", Kind::Data),
+                ("data/b/c.txt", Kind::Data),
+                ("tests/e.txt", Kind::Test),
+                ("tests/f.rs", Kind::Test),
+                ("data/a.bin", Kind::Data),
+                ("d.txt", Kind::Test),
+            ]
+        );
+        let outside = temp_project("outside", &["data/g.txt"]).join("data/g.txt");
+        let found = find(&dir, &[outside], &test_files, &data_files).unwrap();
+        assert_eq!(found[0].1, Kind::Test);
     }
 }
