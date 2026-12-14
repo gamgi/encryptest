@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Result;
 use ignore::{
@@ -6,40 +9,101 @@ use ignore::{
     gitignore::{Gitignore, GitignoreBuilder},
 };
 
-use crate::config::Files;
+use crate::config::{DataFiles, Files};
 
-/// Gives the files, and the source files in each directory, recursively.
-pub fn find(project_dir: &Path, paths: &[PathBuf], settings: &Files) -> Result<Vec<PathBuf>> {
-    let included = matcher(project_dir, &[&settings.include, &settings.extend_include])?;
-    let excluded = matcher(project_dir, &[&settings.exclude, &settings.extend_exclude])?;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Test,
+    Data,
+}
+
+/// The files of one table in the configuration.
+struct Selection {
+    included: Gitignore,
+    excluded: Gitignore,
+    respect_gitignore: bool,
+}
+
+impl Selection {
+    fn new(
+        project_dir: &Path,
+        include: [&Vec<String>; 2],
+        exclude: [&Vec<String>; 2],
+        respect_gitignore: bool,
+    ) -> Result<Self> {
+        Ok(Self {
+            included: matcher(project_dir, &include)?,
+            excluded: matcher(project_dir, &exclude)?,
+            respect_gitignore,
+        })
+    }
+}
+
+/// Gives the files, and the test files and data files in each directory, recursively, with their kind.
+pub fn find(
+    project_dir: &Path,
+    paths: &[PathBuf],
+    test_files: &Files,
+    data_files: &DataFiles,
+) -> Result<Vec<(PathBuf, Kind)>> {
+    let tests = Selection::new(
+        project_dir,
+        [&test_files.include, &test_files.extend_include],
+        [&test_files.exclude, &test_files.extend_exclude],
+        test_files.respect_gitignore,
+    )?;
+    let data = Selection::new(
+        project_dir,
+        [&data_files.include, &data_files.extend_include],
+        [&data_files.exclude, &data_files.extend_exclude],
+        data_files.respect_gitignore,
+    )?;
     let mut files = Vec::new();
     for path in paths {
         if !path.is_dir() {
-            files.push(path.clone());
+            let kind = if data.included.matched(path, false).is_ignore() {
+                Kind::Data
+            } else {
+                Kind::Test
+            };
+            files.push((path.clone(), kind));
             continue;
         }
-        let mut ignored = vec![excluded.clone()];
-        if settings.respect_gitignore {
-            ignored.extend(parent_gitignores(project_dir, path)?);
-        }
-        let walk = WalkBuilder::new(path)
-            .standard_filters(false)
-            .git_ignore(settings.respect_gitignore)
-            .require_git(false)
-            .sort_by_file_name(Ord::cmp)
-            .filter_entry(move |entry| !is_skipped(entry, &ignored))
-            .build();
-        for entry in walk {
-            let path = entry?.into_path();
-            if path.is_file() && included.matched(&path, false).is_ignore() {
-                files.push(path);
+        // The map keeps the order of the walk, and a data file replaces a test file.
+        let mut found = BTreeMap::new();
+        for (selection, kind) in [(&tests, Kind::Test), (&data, Kind::Data)] {
+            for file in walk(project_dir, path, selection)? {
+                found.insert(file, kind);
             }
+        }
+        files.extend(found);
+    }
+    Ok(files)
+}
+
+fn walk(project_dir: &Path, dir: &Path, selection: &Selection) -> Result<Vec<PathBuf>> {
+    let mut ignored = vec![selection.excluded.clone()];
+    if selection.respect_gitignore {
+        ignored.extend(parent_gitignores(project_dir, dir)?);
+    }
+    let walk = WalkBuilder::new(dir)
+        .standard_filters(false)
+        .git_ignore(selection.respect_gitignore)
+        .require_git(false)
+        .sort_by_file_name(Ord::cmp)
+        .filter_entry(move |entry| !is_skipped(entry, &ignored))
+        .build();
+    let mut files = Vec::new();
+    for entry in walk {
+        let path = entry?.into_path();
+        if path.is_file() && selection.included.matched(&path, false).is_ignore() {
+            files.push(path);
         }
     }
     Ok(files)
 }
 
-fn matcher(project_dir: &Path, pattern_lists: &[&Vec<String>]) -> Result<Gitignore> {
+fn matcher(project_dir: &Path, pattern_lists: &[&Vec<String>; 2]) -> Result<Gitignore> {
     let mut builder = GitignoreBuilder::new(project_dir);
     for pattern in pattern_lists.iter().copied().flatten() {
         builder.add_line(None, pattern)?;
@@ -90,9 +154,14 @@ mod tests {
         dir
     }
 
+    /// Finds the test files without data files.
+    fn find_tests(dir: &Path, paths: &[PathBuf], settings: &Files) -> Vec<PathBuf> {
+        let files = find(dir, paths, settings, &DataFiles::default()).unwrap();
+        files.into_iter().map(|(file, _)| file).collect()
+    }
+
     fn find_in(dir: &Path, settings: &Files) -> Vec<PathBuf> {
-        let files = find(dir, &[dir.to_path_buf()], settings).unwrap();
-        files
+        find_tests(dir, &[dir.to_path_buf()], settings)
             .into_iter()
             .map(|file| file.strip_prefix(dir).unwrap().to_path_buf())
             .collect()
@@ -104,7 +173,7 @@ mod tests {
         let dir = temp_project("files", &files);
         let given = [dir.clone(), dir.join("a/c.txt")];
         assert_eq!(
-            find(&dir, &given, &Files::default()).unwrap(),
+            find_tests(&dir, &given, &Files::default()),
             [
                 dir.join("a/b.rs"),
                 dir.join("test_f.py"),
@@ -175,7 +244,7 @@ mod tests {
         assert_eq!(find_in(&dir, &settings), [Path::new("examples/e_test.py")]);
         let excluded = dir.join("a/third_party/test_b.py");
         assert_eq!(
-            find(&dir, std::slice::from_ref(&excluded), &settings).unwrap(),
+            find_tests(&dir, std::slice::from_ref(&excluded), &settings),
             [excluded]
         );
     }
@@ -196,12 +265,68 @@ mod tests {
             find_in(&dir, &Files::default()),
             [Path::new("a_test.py"), Path::new("sub/d/f_test.py")]
         );
-        let sub = find(&dir, &[dir.join("sub/d")], &Files::default()).unwrap();
+        let sub = find_tests(&dir, &[dir.join("sub/d")], &Files::default());
         assert_eq!(sub, [dir.join("sub/d/f_test.py")]);
         let settings = Files {
             respect_gitignore: false,
             ..Files::default()
         };
         assert_eq!(find_in(&dir, &settings).len(), files.len());
+    }
+
+    #[test]
+    fn file_in_the_two_tables_is_a_data_file() {
+        let files = [
+            "a/snapshots/b.snap",
+            "a/snapshots/c.rs",
+            "a/test_d.py",
+            "e.rs",
+            "target/snapshots/f.snap",
+            "golden/g.txt",
+            "golden/h.rs",
+        ];
+        let dir = temp_project("kinds", &files);
+        fs::write(dir.join(".gitignore"), "h.rs\n").unwrap();
+        let data_files = DataFiles {
+            include: vec!["**/snapshots/*".into()],
+            extend_include: vec!["golden/**".into()],
+            respect_gitignore: false,
+            ..DataFiles::default()
+        };
+        let found = find(
+            &dir,
+            std::slice::from_ref(&dir),
+            &Files::default(),
+            &data_files,
+        )
+        .unwrap();
+        let relative: Vec<_> = found
+            .iter()
+            .map(|(file, kind)| (file.strip_prefix(&dir).unwrap().to_str().unwrap(), *kind))
+            .collect();
+        assert_eq!(
+            relative,
+            [
+                ("a/snapshots/b.snap", Kind::Data),
+                ("a/snapshots/c.rs", Kind::Data),
+                ("a/test_d.py", Kind::Test),
+                ("e.rs", Kind::Test),
+                ("golden/g.txt", Kind::Data),
+                ("golden/h.rs", Kind::Data),
+            ]
+        );
+    }
+
+    #[test]
+    fn given_file_in_data_files_include_is_a_data_file() {
+        let dir = temp_project("given-kinds", &["a.snap", "b.txt", "target/c.snap"]);
+        let data_files = DataFiles {
+            include: vec!["*.snap".into()],
+            ..DataFiles::default()
+        };
+        let given = ["a.snap", "b.txt", "target/c.snap"].map(|file| dir.join(file));
+        let found = find(&dir, &given, &Files::default(), &data_files).unwrap();
+        let kinds: Vec<Kind> = found.into_iter().map(|(_, kind)| kind).collect();
+        assert_eq!(kinds, [Kind::Data, Kind::Test, Kind::Data]);
     }
 }

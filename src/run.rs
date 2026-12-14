@@ -20,7 +20,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::{
     cli::command::Output,
-    config::{self, Files},
+    config::{self, DataFiles, Files},
     crypt, files, keys,
     lang::Language,
     paths,
@@ -260,7 +260,8 @@ fn change_files(
     change: &mut impl FnMut(Language, &str) -> Result<(String, usize)>,
 ) -> Result<usize> {
     let mut total = 0;
-    for path in files::find(project_dir, &[project_dir.to_path_buf()], settings)? {
+    let all = [project_dir.to_path_buf()];
+    for (path, _) in files::find(project_dir, &all, settings, &DataFiles::default())? {
         let language = Language::of(&path)?;
         let source =
             fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;

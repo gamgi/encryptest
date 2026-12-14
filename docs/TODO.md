@@ -30,7 +30,7 @@ See "Data files" in `docs/design.md`.
   Check: a unit test reads each of the two tables, and a unit test gives the error for the two tables.
 - [x] Add the table `[data-files]` with its defaults and the key `parts`.
   Check: a unit test gives the defaults, and a unit test gives an error for `parts = ["name"]`.
-- [ ] `files::find` gives each file with its kind: test file or data file.
+- [x] `files::find` gives each file with its kind: test file or data file.
   A file in the two tables is a data file.
   A given file path in `data-files.include` is a data file, and other given file paths are test files.
   Check: unit tests in `src/files.rs`.

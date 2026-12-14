@@ -6,7 +6,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 
 use crate::{
-    config::{self, Files},
+    config::{self, DataFiles, Files},
     files, keys,
     lang::Language,
     paths,
@@ -39,9 +39,10 @@ pub fn status(check: bool) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let default = Files::default();
     let settings = config.test_files.as_ref().unwrap_or(&default);
-    let files = files::find(Path::new("."), &[PathBuf::from(".")], settings)?
+    let all = [PathBuf::from(".")];
+    let files = files::find(Path::new("."), &all, settings, &DataFiles::default())?
         .into_iter()
-        .map(|path| {
+        .map(|(path, _)| {
             let source = fs::read_to_string(&path)
                 .with_context(|| format!("cannot read {}", path.display()))?;
             let path = path

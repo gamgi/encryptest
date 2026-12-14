@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    config::{self, Files},
+    config::{self, DataFiles, Files},
     envelope, files, keys,
     lang::{Language, Test},
     paths,
@@ -235,7 +235,7 @@ fn rewrite(
     verb: &str,
     mut change: impl FnMut(&Path, Language, &str) -> Result<(String, usize)>,
 ) -> Result<()> {
-    for path in files::find(project_dir, paths, settings)? {
+    for (path, _) in files::find(project_dir, paths, settings, &DataFiles::default())? {
         let path = path.strip_prefix(".").unwrap_or(&path);
         let language = Language::of(path)?;
         let source =
