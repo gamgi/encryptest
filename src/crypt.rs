@@ -289,6 +289,43 @@ fn ignore_not_found(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
+/// Writes the file to stdout as `encr decrypt` decrypts it, or without changes and the reason on stderr.
+pub fn textconv(project_dir: &Path, path: &Path, identity_path: Option<&Path>) -> Result<()> {
+    let content = fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let unlock = keys::silent_unlocker(project_dir.to_path_buf(), identity_path.map(Into::into));
+    let output = plaintext(path, &content, unlock).unwrap_or_else(|e| {
+        eprintln!("cannot decrypt {}: {e:#}", path.display());
+        content
+    });
+    io::stdout().write_all(&output)?;
+    Ok(())
+}
+
+/// Gives the content of a file as `encr decrypt` decrypts it, or the content without changes if it is not encrypted.
+fn plaintext(
+    path: &Path,
+    content: &[u8],
+    identity: impl FnMut(u32) -> Result<x25519::Identity>,
+) -> Result<Vec<u8>> {
+    if envelope::is_encrypted_data(content) {
+        let plaintext = decrypt_data(content, identity, &mut Vec::new())?;
+        if str::from_utf8(&plaintext).is_ok() {
+            return Ok(plaintext);
+        }
+        let summary = format!(
+            "binary data, {} bytes, sha256 {}\n",
+            plaintext.len(),
+            hash(&plaintext)
+        );
+        return Ok(summary.into_bytes());
+    }
+    let Ok(language) = Language::of(path) else {
+        return Ok(content.to_vec());
+    };
+    let (source, _) = decrypt_source(language, str::from_utf8(content)?, identity)?;
+    Ok(source.into_bytes())
+}
+
 /// Gives a function that unlocks the project key of each epoch only one time.
 pub fn project_keys(
     mut unlock: impl FnMut(u32) -> Result<x25519::Identity>,
@@ -690,6 +727,50 @@ mod tests {
         assert_eq!(fs::read(&other).unwrap(), encrypted);
         decrypt(&dir, std::slice::from_ref(&other), Some(&key_path("alice"))).unwrap();
         assert_eq!(fs::read(&other).unwrap(), BINARY);
+    }
+
+    #[test]
+    fn textconv_gives_the_plaintext_of_each_kind_of_file() {
+        let dir = data_project("textconv");
+        encrypt(&dir, std::slice::from_ref(&dir)).unwrap();
+        let identity = keys::unlocker(dir.clone(), key_path("alice"))(1).unwrap();
+        let plaintext_of = |file: &str| {
+            let path = dir.join(file);
+            plaintext(&path, &fs::read(&path).unwrap(), |_| Ok(identity.clone())).unwrap()
+        };
+        assert_eq!(plaintext_of("a.snap"), b"snapshot\n");
+        assert_eq!(
+            String::from_utf8(plaintext_of("b.bin")).unwrap(),
+            format!("binary data, 5 bytes, sha256 {}\n", hash(&BINARY))
+        );
+        assert_eq!(plaintext_of("c.rs"), TWO_TESTS.as_bytes());
+    }
+
+    #[test]
+    fn textconv_does_not_read_a_key_for_a_file_without_an_envelope() {
+        for (file, content) in [("a.rs", TWO_TESTS), ("a.snap", "snapshot\n")] {
+            let output = plaintext(Path::new(file), content.as_bytes(), |_| {
+                panic!("the key was read")
+            });
+            assert_eq!(output.unwrap(), content.as_bytes());
+        }
+    }
+
+    #[test]
+    fn textconv_without_a_key_of_a_maintainer_gives_an_error() {
+        let dir = data_project("textconv-no-key");
+        encrypt(&dir, std::slice::from_ref(&dir)).unwrap();
+        for (key, reason) in [
+            ("bob", "not a key of a maintainer"),
+            ("erin", "has a passphrase"),
+        ] {
+            for file in ["a.snap", "c.rs"] {
+                let path = dir.join(file);
+                let unlock = keys::silent_unlocker(dir.clone(), Some(key_path(key)));
+                let error = plaintext(&path, &fs::read(&path).unwrap(), unlock).unwrap_err();
+                assert!(format!("{error:#}").contains(reason), "{error:#}");
+            }
+        }
     }
 
     #[test]

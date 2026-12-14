@@ -60,7 +60,7 @@ See "Data files" in `docs/design.md`.
 
 See "Diff driver" in `docs/design.md`.
 
-- [ ] Add the hidden command `encr textconv <path>`.
+- [x] Add the hidden command `encr textconv <path>`.
   It writes the decrypted file to stdout, as `encr decrypt` decrypts it, and it does not change files.
   It reads only the keyring, not `encryptest.toml`.
   It does not restore files and does not lock.

@@ -31,7 +31,10 @@ fn main() -> Result<()> {
     }
 
     utils::chdir(&cli)?;
-    run::restore(Path::new("."))?;
+    // Git runs the diff driver also while encr run changes the files.
+    if !matches!(cli.command, Some(Command::Textconv { .. })) {
+        run::restore(Path::new("."))?;
+    }
 
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
@@ -57,6 +60,9 @@ fn main() -> Result<()> {
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
                 code => std::process::exit(code),
             }),
+            Command::Textconv { file, identity } => {
+                crypt::textconv(Path::new("."), &file, identity.path.as_deref())
+            }
             Command::Keygen { output } => keys::keygen(&output),
             Command::Maintainer { command } => cli::maintainer::maintainer(&command),
             Command::Keys {

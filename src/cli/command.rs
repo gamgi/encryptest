@@ -92,6 +92,17 @@ pub enum Command {
         cmd: Vec<String>,
     },
 
+    /// Write the decrypted file to stdout, for the git diff driver
+    #[command(hide = true)]
+    Textconv {
+        /// The file
+        #[arg(value_name = "path")]
+        file: PathBuf,
+
+        #[command(flatten)]
+        identity: Identity,
+    },
+
     /// Make a new age identity file
     Keygen {
         /// Write the identity to <path> (- for stdout)

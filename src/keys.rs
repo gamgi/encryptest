@@ -83,15 +83,15 @@ pub struct PersonalKey {
 
 /// Reads the personal key file, and reads the passphrase of an encrypted SSH key from the terminal.
 pub fn read_personal_key(path: &Path) -> Result<PersonalKey> {
+    eprintln!("using key file {}", path.display());
     read_personal_key_with(path, || read_passphrase_from_tty(path))
 }
 
-/// Tells the user which key file it uses, and reads an age identity file or an OpenSSH private key.
+/// Reads an age identity file or an OpenSSH private key.
 fn read_personal_key_with(
     path: &Path,
     passphrase: impl FnOnce() -> Result<String>,
 ) -> Result<PersonalKey> {
-    eprintln!("using key file {}", path.display());
     let text = fs::read_to_string(path)
         .with_context(|| format!("cannot read key file {}", path.display()))?;
     let identity: Box<dyn age::Identity> = match parse_identity(&text) {
@@ -329,6 +329,19 @@ pub fn unlocker(
     identity_path: PathBuf,
 ) -> impl FnMut(u32) -> Result<x25519::Identity> {
     unlock_each_epoch(project_dir, move || read_personal_key(&identity_path))
+}
+
+/// The same as `unlocker`, but finds the key file only at the first call, does not tell the key file and does not ask for a passphrase.
+pub fn silent_unlocker(
+    project_dir: PathBuf,
+    given: Option<PathBuf>,
+) -> impl FnMut(u32) -> Result<x25519::Identity> {
+    unlock_each_epoch(project_dir, move || {
+        let path = identity_path(given.as_deref())?;
+        read_personal_key_with(&path, || {
+            bail!("key file {} has a passphrase", path.display())
+        })
+    })
 }
 
 fn unlock_each_epoch(
