@@ -30,8 +30,6 @@ At this time, these limitations apply:
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[test-files]`, `[data-files]`, `encrypt.note` and `[maintainers]`.
   It accepts `encrypt.parts`, `encrypt.style` and `encrypt.license`, but it ignores them.
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
-- Encryptest uses only the first key in an age identity file (see "Personal key").
-  It tries the key on each `.age` file of the epoch, and it does not tell you the name of the maintainer.
 
 ## Configuration
 

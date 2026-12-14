@@ -181,6 +181,7 @@ Keys and encryption:
 - [x] Generating age keys (`encr keygen`)
 - [x] Project key rotation (`encr keys rotate`, and on `encr keys sync` after removing a maintainer)
 - [x] SSH personal keys and passphrases (local)
+- [x] Several age keys in one personal key file
 - [x] Whole-file encryption (snapshots, golden files, fixtures)
 - [ ] Encrypted test output for maintainers (`encr ci`)
 

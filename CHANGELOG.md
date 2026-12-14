@@ -4,10 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- A personal key file can contain several age keys, for example one key for each project.
+
 ### Changed
 
 - The table `[files]` in `encryptest.toml` is renamed to `[test-files]`.
   Rename the table in your `encryptest.toml`.
+- The commands ask for the passphrase of an SSH personal key only if the key matches a maintainer.
 
 ## [0.2.1] - 2026-12-12
 

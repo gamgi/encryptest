@@ -100,7 +100,7 @@ See "Personal key" in `docs/design.md`.
   For `erin.key`, the test gives a passphrase reader that fails the test.
 - [x] With two keys in `~/.config/encryptest/identity`, `encr decrypt` decrypts the tests of two projects with different maintainers.
   Check: an end-to-end test in `tests/maintainers.rs` sets `HOME` to a temporary directory and does not give `-i` or `ENCRYPTEST_IDENTITY`.
-- [ ] Remove the limitation about the personal key file from "Limitations" in `docs/design.md`.
+- [x] Remove the limitation about the personal key file from "Limitations" in `docs/design.md`.
   Add an entry to `CHANGELOG.md`.
   Add "Several age keys in one personal key file" to "Feature completeness" in `README.md`, and mark it.
   Check: `README.md` and "Personal key" in `docs/design.md` agree with the tool.
