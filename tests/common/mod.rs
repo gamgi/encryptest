@@ -4,12 +4,12 @@ use std::{
     process::Command,
 };
 
-const ALICE: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
+pub const ALICE: &str = "age10zvlwpuft3s9ak5ftzkymsspcgl3pzusmn8xhal4s7sfq60gtcvq2ls8e8";
 pub const PYTEST: [&str; 6] = ["uv", "run", "--no-project", "--with", "pytest", "pytest"];
 
 pub struct Fixture {
-    dir: &'static str,
-    files: &'static [&'static str],
+    pub dir: &'static str,
+    pub files: &'static [&'static str],
 }
 
 pub const RUST: Fixture = Fixture {
@@ -22,8 +22,9 @@ pub const PYTHON: Fixture = Fixture {
     files: &["pyproject.toml", "calc.py", "tests/test_calc.py"],
 };
 
-pub fn alice_key() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys/alice.key")
+pub fn key(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
+    path.join(name).to_str().unwrap().to_owned()
 }
 
 pub fn encr(dir: &Path) -> Command {
@@ -42,9 +43,32 @@ pub fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>
     (dir, encrypted)
 }
 
-pub fn copy_fixture(fixture: &Fixture, name: &str) -> PathBuf {
+pub fn encr_ok(dir: &Path, args: &[&str]) -> String {
+    let (success, log) = run_captured(encr(dir).args(args));
+    assert!(success, "encr {args:?}: {log}");
+    log
+}
+
+pub fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("encryptest-{}-{name}", std::process::id()));
     fs::remove_dir_all(&dir).ok();
+    dir
+}
+
+pub fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+pub fn copy_fixture(fixture: &Fixture, name: &str) -> PathBuf {
+    let dir = temp_dir(name);
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(fixture.dir);
@@ -57,11 +81,8 @@ pub fn copy_fixture(fixture: &Fixture, name: &str) -> PathBuf {
 
 /// Encrypts the copy of the fixture project for alice and gives the bytes of the files.
 pub fn encrypt_fixture(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
-    let init = ["init", "--name", "alice", "--key", ALICE];
-    let (success, log) = run_captured(encr(dir).args(init));
-    assert!(success, "{log}");
-    let (success, log) = run_captured(encr(dir).args(["encrypt", "."]));
-    assert!(success, "{log}");
+    encr_ok(dir, &["init", "--name", "alice", "--key", ALICE]);
+    encr_ok(dir, &["encrypt", "."]);
     read_files(fixture, dir)
 }
 

@@ -4,15 +4,17 @@ mod common;
 use std::{fs, path::Path, process::Command};
 
 use common::{
-    PYTEST, PYTHON, RUST, alice_key, copy_fixture, encr, encrypt_fixture, encrypted_fixture,
-    read_files,
+    PYTEST, PYTHON, RUST, copy_fixture, encr, encrypt_fixture, encrypted_fixture, key, read_files,
 };
 
 /// Gives `encr ci` with the key of alice in `ENCRYPTEST_KEY`.
 fn ci(dir: &Path, args: &[&str]) -> Command {
     let mut command = encr(dir);
     command
-        .env("ENCRYPTEST_KEY", fs::read_to_string(alice_key()).unwrap())
+        .env(
+            "ENCRYPTEST_KEY",
+            fs::read_to_string(key("alice.key")).unwrap(),
+        )
         .env_remove("ENCRYPTEST_OUTPUT")
         .arg("ci")
         .args(args);
@@ -96,7 +98,7 @@ fn test_command_gets_no_encryptest_variables() {
     let script = "env | grep -q '^ENCRYPTEST_' || echo '1 passed in 0.01s'";
     let mut command = ci(&dir, &["--trusted", "--", "sh", "-c", script]);
     command
-        .env("ENCRYPTEST_IDENTITY", alice_key())
+        .env("ENCRYPTEST_IDENTITY", key("alice.key"))
         .env("ENCRYPTEST_OUTPUT", "aggregated");
     let result = exit_code_and_log(&mut command);
     assert_eq!(

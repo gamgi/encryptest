@@ -15,7 +15,7 @@ Remove the completed tasks when the increment is complete.
   `encr status --check` does not report this test.
   Remove the limitation about `encr-exclude` from "Limitations" in `docs/design.md`, and mark the feature in `README.md`.
   Check: unit tests for Rust and Python, and a `trycmd` case for `encr status --check`.
-- [ ] Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
+- [x] Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
   These helpers are `encr`, `run_captured`, `copy_dir`, `read_files`, `temp_dir` and the other helpers that are the same as in `tests/common/mod.rs`.
   Check: `tests/maintainers.rs` does not contain a copy of a helper in `tests/common/mod.rs`, and the tests pass.
 

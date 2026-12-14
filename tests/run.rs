@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 mod common;
 
 use std::{
@@ -9,9 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use common::{
-    PYTEST, PYTHON, RUST, alice_key, encr, encrypted_fixture, git, read_files, run_captured,
-};
+use common::{PYTEST, PYTHON, RUST, encr, encrypted_fixture, git, key, read_files, run_captured};
 
 #[test]
 fn run_cargo_test_restores_the_files() {
@@ -20,7 +19,7 @@ fn run_cargo_test_restores_the_files() {
         encr(&dir)
             .arg("run")
             .arg("-i")
-            .arg(alice_key())
+            .arg(key("alice.key"))
             .args(["--", "cargo", "test", "--quiet"]),
     );
     assert!(success, "{log}");
@@ -36,7 +35,7 @@ fn run_in_ci_gives_an_error() {
             .env("CI", "true")
             .arg("run")
             .arg("-i")
-            .arg(alice_key())
+            .arg(key("alice.key"))
             .args(["--", "true"]),
     );
     assert!(!success, "{log}");
@@ -51,7 +50,7 @@ fn run_pytest_restores_the_files() {
         encr(&dir)
             .arg("run")
             .arg("-i")
-            .arg(alice_key())
+            .arg(key("alice.key"))
             .arg("--")
             .args(PYTEST)
             .arg("-q"),
@@ -101,7 +100,7 @@ fn ctrl_c_restores_the_files() {
     let mut child = encr(&dir)
         .arg("run")
         .arg("-i")
-        .arg(alice_key())
+        .arg(key("alice.key"))
         .args(["--", "sleep", "10"])
         .process_group(0)
         .stderr(Stdio::null())
@@ -134,7 +133,7 @@ fn signal_restores_the_files(name: &str, signal: &str, number: i32) {
     let mut child = encr(&dir)
         .arg("run")
         .arg("-i")
-        .arg(alice_key())
+        .arg(key("alice.key"))
         .args(["--", "sleep", "10"])
         .stderr(Stdio::null())
         .spawn()
@@ -180,7 +179,7 @@ fn assert_run_shows_only_the_tests(project_dir: &Path, lock: &Path) {
     let output = encr(project_dir)
         .arg("run")
         .arg("-i")
-        .arg(alice_key())
+        .arg(key("alice.key"))
         .args([
             "--",
             "git",
@@ -234,7 +233,7 @@ fn next_command_restores_the_files_after_sigkill() {
     let mut child = encr(&dir)
         .arg("run")
         .arg("-i")
-        .arg(alice_key())
+        .arg(key("alice.key"))
         .args(["--", "sleep", "10"])
         .stderr(Stdio::null())
         .spawn()

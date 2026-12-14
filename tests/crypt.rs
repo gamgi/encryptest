@@ -2,8 +2,7 @@
 mod common;
 
 use common::{
-    Fixture, PYTHON, RUST, alice_key, copy_fixture, encr, encrypt_fixture, git, read_files,
-    run_captured,
+    Fixture, PYTHON, RUST, copy_fixture, encr, encrypt_fixture, git, key, read_files, run_captured,
 };
 
 fn decrypt_and_encrypt_keep_the_bytes(fixture: &Fixture, name: &str) {
@@ -13,7 +12,7 @@ fn decrypt_and_encrypt_keep_the_bytes(fixture: &Fixture, name: &str) {
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "--quiet", "-m", "encrypted"]);
 
-    let (success, log) = run_captured(encr(&dir).arg("decrypt").arg("-i").arg(alice_key()));
+    let (success, log) = run_captured(encr(&dir).arg("decrypt").arg("-i").arg(key("alice.key")));
     assert!(success, "{log}");
     assert_ne!(read_files(fixture, &dir), encrypted);
     let (success, log) = run_captured(encr(&dir).arg("encrypt"));
