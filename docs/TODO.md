@@ -53,7 +53,7 @@ See "Data files" in `docs/design.md`.
   Check: a `trycmd` case.
 - [x] The fixture projects have a text data file and a binary data file.
   Check: the end-to-end tests do `encr decrypt` and then `encr encrypt`, `encr run`, and `encr run` with SIGKILL, and then `git status` shows no changes.
-- [ ] Update "Limitations" in `docs/design.md`, and mark "Whole-file encryption" in `README.md`.
+- [x] Update "Limitations" in `docs/design.md`, and mark "Whole-file encryption" in `README.md`.
   Check: the documents agree with the tool.
 
 ### Diff driver

@@ -13,8 +13,6 @@ At this time, these limitations apply:
   `encr ci` stops with an error if you do not give `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
-- Encryptest does not encrypt data files (see "Data files").
-  It reads `[data-files]`, but it does not use it.
 - Encryptest finds the files in `test-files.include` and `test-files.extend-include`.
   Each of these files must be a Rust file (`*.rs`) or a Python file (`*.py`, `*.pyw` or `*.pyi`).
   The default Python files are `test_*.py` and `*_test.py`, the files that pytest collects by default.
@@ -29,7 +27,7 @@ At this time, these limitations apply:
   If a test returns a different type, `encr encrypt` stops with an error.
 - In Python files, encryptest finds only the test functions that pytest finds by default.
   These are the functions with a name that starts with `test`, at the module level or in a class with a name that starts with `Test`.
-- From `encryptest.toml`, encryptest uses only `project.epoch`, `[test-files]`, `encrypt.note` and `[maintainers]`.
+- From `encryptest.toml`, encryptest uses only `project.epoch`, `[test-files]`, `[data-files]`, `encrypt.note` and `[maintainers]`.
   It accepts `encrypt.parts`, `encrypt.style` and `encrypt.license`, but it ignores them.
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
 
@@ -138,6 +136,7 @@ Thus, the body of this test ends with `Ok(())`.
 
 A data file is a file that a test reads, for example a snapshot, a golden file or a fixture.
 `[data-files]` selects the data files.
+As in gitignore, a directory pattern, for example `tests/data/`, selects all the files in the directory.
 Encryptest encrypts each data file completely, in place.
 The path of the file does not change.
 If a file is in `[test-files]` and in `[data-files]`, it is a data file.
@@ -497,7 +496,7 @@ Encryptest does not automatically encrypt the tests again, because the old ciphe
       alice.age          # The private key of e1, encrypted to the keys of alice.
       alice.recipients   # The keys that alice.age is encrypted to (`age -R` format).
     e2/ ...
-  run/                   # Only outside a git repository. See "Restoration" and "Limitations".
+  run/                   # Only outside a git repository. See "Restoration".
     .gitignore           # Contains `*`.
     backup/
     cache/               # See "Cache".

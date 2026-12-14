@@ -12,7 +12,7 @@ src/
   envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
   keys.rs         # The keyring: makes the project key of an epoch, reads the personal key and unlocks the project key. Checks the keyring. encr keygen.
   crypt.rs        # encr encrypt, encr decrypt and encr textconv. Replaces the test bodies in a source. The cache.
-  files.rs        # Finds the source files in the given paths, with the [test-files] settings.
+  files.rs        # Finds the test files and the data files in the given paths, with the [test-files] and [data-files] settings.
   paths.rs        # The paths that contain the name of the tool, the git directory and the run directory. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
   run.rs          # encr run and encr ci. Decrypts on disk, runs the command and restores the files.
