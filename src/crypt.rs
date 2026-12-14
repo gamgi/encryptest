@@ -10,8 +10,10 @@ use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    config::{self, DataFiles, Files},
-    envelope, files, keys,
+    config::{self, Config},
+    envelope,
+    files::{self, Kind},
+    keys,
     lang::{Language, Test},
     paths,
 };
@@ -94,37 +96,76 @@ fn hash(body: &str) -> String {
         .collect()
 }
 
+/// Gives the encrypted data file: the marker line and the payload lines, and a final newline.
+fn encrypt_data(
+    content: &[u8],
+    recipient: &x25519::Recipient,
+    epoch: u32,
+    note: Option<&str>,
+) -> Result<Vec<u8>> {
+    let lines = envelope::encrypt(content, recipient, epoch, note)?;
+    Ok((lines.join("\n") + "\n").into_bytes())
+}
+
+/// Gives the plaintext of an encrypted data file.
+fn decrypt_data(
+    content: &[u8],
+    mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
+) -> Result<Vec<u8>> {
+    let envelope = str::from_utf8(content)?;
+    envelope::decrypt_bytes(envelope, &identity(envelope::epoch(envelope)?)?)
+}
+
 pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
-    let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
+    let mut config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
     let epoch = config.project.epoch;
     let recipient = keys::public_key(project_dir, epoch)?;
-    let note = config.encrypt.unwrap_or_default().note;
-    let settings = config.test_files.unwrap_or_default();
+    let note = config.encrypt.take().unwrap_or_default().note;
     let cache_dir = paths::run_dir(project_dir)?.join("cache");
     rewrite(
         project_dir,
         paths,
-        &settings,
+        config,
         "encrypted",
-        |path, language, source| {
+        |path, kind, content| {
+            if envelope::is_encrypted_data(content) {
+                return Ok(None);
+            }
             let cache_file = cache_file(&cache_dir, project_dir, path)?;
             let mut cache = match &cache_file {
                 Some(file) => read_cache(file)?,
                 None => Vec::new(),
             };
-            let result = encrypt_source(
-                language,
-                source,
-                &recipient,
-                epoch,
-                note.as_deref(),
-                &mut cache,
-            )?;
+            let changed = match kind {
+                Kind::Data => {
+                    Changed::Data(encrypt_data(content, &recipient, epoch, note.as_deref())?)
+                }
+                Kind::Test => {
+                    let language = Language::of(path)?;
+                    let source = str::from_utf8(content)?;
+                    if paths.iter().any(|given| given == path)
+                        && language.find_tests(source)?.is_empty()
+                    {
+                        bail!(
+                            "the file contains no tests: to encrypt the whole file, add it to data-files.include"
+                        );
+                    }
+                    let (source, count) = encrypt_source(
+                        language,
+                        source,
+                        &recipient,
+                        epoch,
+                        note.as_deref(),
+                        &mut cache,
+                    )?;
+                    Changed::Tests(source, count)
+                }
+            };
             if let Some(file) = cache_file {
                 ignore_not_found(fs::remove_file(&file))
                     .with_context(|| format!("cannot delete {}", file.display()))?;
             }
-            Ok(result)
+            Ok(Some(changed))
         },
     )?;
     if paths == [project_dir.to_path_buf()] {
@@ -136,7 +177,6 @@ pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
 
 pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
     let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
-    let settings = config.test_files.unwrap_or_default();
     let identity_path = keys::identity_path(identity_path)?;
     let mut project_keys = project_keys(keys::unlocker(project_dir.to_path_buf(), identity_path));
     let run_dir = paths::run_dir(project_dir)?;
@@ -144,11 +184,21 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
     rewrite(
         project_dir,
         paths,
-        &settings,
+        config,
         "decrypted",
-        |path, language, source| {
+        |path, kind, content| {
             let mut cache = Vec::new();
-            let result = decrypt_source_to_cache(language, source, &mut project_keys, &mut cache)?;
+            let changed = if envelope::is_encrypted_data(content) {
+                Changed::Data(decrypt_data(content, &mut project_keys)?)
+            } else if kind == Kind::Test {
+                let language = Language::of(path)?;
+                let source = str::from_utf8(content)?;
+                let (source, count) =
+                    decrypt_source_to_cache(language, source, &mut project_keys, &mut cache)?;
+                Changed::Tests(source, count)
+            } else {
+                return Ok(None);
+            };
             if let Some(file) = cache_file(&cache_dir, project_dir, path)?
                 && !cache.is_empty()
             {
@@ -156,7 +206,7 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
                 append_cache(&file, &cache)
                     .with_context(|| format!("cannot write {}", file.display()))?;
             }
-            Ok(result)
+            Ok(Some(changed))
         },
     )
 }
@@ -228,24 +278,36 @@ pub fn project_keys(
     }
 }
 
+/// The new content of a file.
+enum Changed {
+    Tests(String, usize),
+    Data(Vec<u8>),
+}
+
+/// Calls `change` with the path, the kind and the content of each file, and writes the changed files.
 fn rewrite(
     project_dir: &Path,
     paths: &[PathBuf],
-    settings: &Files,
+    config: Config,
     verb: &str,
-    mut change: impl FnMut(&Path, Language, &str) -> Result<(String, usize)>,
+    mut change: impl FnMut(&Path, Kind, &[u8]) -> Result<Option<Changed>>,
 ) -> Result<()> {
-    for (path, _) in files::find(project_dir, paths, settings, &DataFiles::default())? {
-        let path = path.strip_prefix(".").unwrap_or(&path);
-        let language = Language::of(path)?;
-        let source =
-            fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
-        let (changed, count) =
-            change(path, language, &source).with_context(|| path.display().to_string())?;
-        if count > 0 {
-            fs::write(path, changed).with_context(|| format!("cannot write {}", path.display()))?;
-            eprintln!("{verb} {count} tests in {}", path.display());
-        }
+    let test_files = config.test_files.unwrap_or_default();
+    let data_files = config.data_files.unwrap_or_default();
+    for (found, kind) in files::find(project_dir, paths, &test_files, &data_files)? {
+        let path = found.strip_prefix(".").unwrap_or(&found);
+        let content = fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+        let changed = change(&found, kind, &content).with_context(|| path.display().to_string())?;
+        let (content, message) = match changed {
+            Some(Changed::Tests(source, count)) if count > 0 => (
+                source.into_bytes(),
+                format!("{count} tests in {}", path.display()),
+            ),
+            Some(Changed::Data(content)) => (content, path.display().to_string()),
+            _ => continue,
+        };
+        fs::write(path, content).with_context(|| format!("cannot write {}", path.display()))?;
+        eprintln!("{verb} {message}");
     }
     Ok(())
 }
@@ -540,5 +602,65 @@ mod tests {
 
         encrypt(&dir, &all).unwrap();
         assert!(!cache_dir.exists());
+    }
+
+    const BINARY: [u8; 5] = [0x00, 0xff, 0xfe, b'\n', 0x80];
+
+    /// Makes a project with a text data file, a binary data file and a test file.
+    fn data_project(name: &str) -> PathBuf {
+        let (dir, _) = alice_project(name);
+        let config = "[data-files]\ninclude = [\"*.snap\", \"*.bin\"]\n";
+        fs::write(dir.join(paths::CONFIG_FILE), config).unwrap();
+        fs::write(dir.join("a.snap"), "snapshot\n").unwrap();
+        fs::write(dir.join("b.bin"), BINARY).unwrap();
+        fs::write(dir.join("c.rs"), TWO_TESTS).unwrap();
+        dir
+    }
+
+    #[test]
+    fn decrypt_after_encrypt_gives_the_same_bytes_of_data_files() {
+        let dir = data_project("data-round-trip");
+        let all = [dir.clone()];
+        encrypt(&dir, &all).unwrap();
+        for file in ["a.snap", "b.bin"] {
+            assert!(envelope::is_encrypted_data(
+                &fs::read(dir.join(file)).unwrap()
+            ));
+        }
+        let rust = fs::read_to_string(dir.join("c.rs")).unwrap();
+        assert!(!envelope::is_encrypted_data(rust.as_bytes()));
+        assert_ne!(rust, TWO_TESTS);
+
+        decrypt(&dir, &all, Some(&key_path("alice"))).unwrap();
+        assert_eq!(fs::read(dir.join("a.snap")).unwrap(), b"snapshot\n");
+        assert_eq!(fs::read(dir.join("b.bin")).unwrap(), BINARY);
+        assert_eq!(fs::read_to_string(dir.join("c.rs")).unwrap(), TWO_TESTS);
+    }
+
+    #[test]
+    fn content_of_a_given_file_tells_how_to_decrypt_it() {
+        let dir = data_project("data-given");
+        encrypt(&dir, &[dir.join("b.bin")]).unwrap();
+        let other = dir.join("other.txt");
+        fs::copy(dir.join("b.bin"), &other).unwrap();
+        let encrypted = fs::read(&other).unwrap();
+
+        encrypt(&dir, std::slice::from_ref(&other)).unwrap();
+        assert_eq!(fs::read(&other).unwrap(), encrypted);
+        decrypt(&dir, std::slice::from_ref(&other), Some(&key_path("alice"))).unwrap();
+        assert_eq!(fs::read(&other).unwrap(), BINARY);
+    }
+
+    #[test]
+    fn given_test_file_without_tests_gives_an_error() {
+        let dir = data_project("data-no-tests");
+        let main = dir.join("main.rs");
+        fs::write(&main, "fn main() {}\n").unwrap();
+        encrypt(&dir, std::slice::from_ref(&dir)).unwrap();
+        let error = encrypt(&dir, &[main]).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("contains no tests"),
+            "{error:#}"
+        );
     }
 }

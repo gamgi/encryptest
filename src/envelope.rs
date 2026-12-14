@@ -79,7 +79,6 @@ pub fn decrypt_bytes(envelope: &str, identity: &x25519::Identity) -> Result<Vec<
 }
 
 /// Tells if the content of a file is an encrypted data file.
-#[allow(dead_code)]
 pub fn is_encrypted_data(content: &[u8]) -> bool {
     let Some(text) = std::str::from_utf8(content)
         .ok()

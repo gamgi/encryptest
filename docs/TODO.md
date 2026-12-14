@@ -36,7 +36,7 @@ See "Data files" in `docs/design.md`.
   Check: unit tests in `src/files.rs`.
 - [x] `envelope` encrypts and decrypts bytes, and finds an encrypted data file with the conditions in "Data files".
   Check: unit tests for a file that is not UTF-8, and for a plain file that starts with a marker.
-- [ ] `encr encrypt` and `encr decrypt` encrypt and decrypt the data files.
+- [x] `encr encrypt` and `encr decrypt` encrypt and decrypt the data files.
   The content of a file tells `encr decrypt` how to decrypt it.
   `encr encrypt` skips a given file that is already an encrypted data file.
   It stops with an error if a given test file contains no tests.
