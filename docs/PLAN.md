@@ -19,7 +19,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 6.
+The current increment is increment 7.
 
 ## Increment 1: Encrypt and run one Rust project (done)
 
@@ -158,7 +158,7 @@ Exit criteria:
 - A person who did not write the tool can follow `README.md` and encrypt the tests of a new project.
   The user does this check manually.
 
-## Increment 6: Maintainer convenience
+## Increment 6: Maintainer convenience (done)
 
 Goal: Maintainers can use encryptest every day without extra work.
 

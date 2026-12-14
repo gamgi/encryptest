@@ -23,6 +23,10 @@ The tool can encrypt tests in all programming languages.
 3. When you complete a task, update `docs/TODO.md` in the same commit.
 4. When a feature works and has tests, mark it in "Feature completeness" in `README.md` in the same commit.
    Do not mark a feature that is only partly complete.
+5. Do not do two tasks in parallel if they change the same source file, for example `src/crypt.rs`.
+   Do these tasks one after the other.
+   Parallel tasks all change `docs/TODO.md`.
+   Thus, rebase on `main` before you merge, and keep the marks of the other tasks.
 
 ## Simplicity
 

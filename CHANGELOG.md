@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- Whole-file encryption of data files (snapshots, golden files, fixtures) with `[data-files]` in `encryptest.toml`.
+- A test with the comment `encr-exclude` stays in plain text.
+- A git diff driver (`encr textconv`) shows the plaintext of encrypted tests and data files in `git diff`.
+- `encr status` gives the number of plain data files, and `encr status --check` fails for a plain data file.
+- `encr ci` gives the number of decrypted data files in its summary.
+- `encr run` gives the names of the decrypted files that changed during the run.
 - A personal key file can contain several age keys, for example one key for each project.
 
 ### Changed
@@ -13,6 +19,11 @@ All notable changes to this project are documented in this file.
 - The table `[files]` in `encryptest.toml` is renamed to `[test-files]`.
   Rename the table in your `encryptest.toml`.
 - The commands ask for the passphrase of an SSH personal key only if the key matches a maintainer.
+- `encr encrypt -i` gives an error, because `encr encrypt` does not use a personal key.
+
+### Fixed
+
+- A directory pattern such as `data/` in `[test-files]` or `[data-files]` matches the files in the directory.
 
 ## [0.2.1] - 2026-12-12
 

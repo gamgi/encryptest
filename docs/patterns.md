@@ -9,16 +9,17 @@ src/
   main.rs         # Parses Cli, makes a Reader, sends each command to its handler.
   example.rs      # The encrypted example tests that README.md links to.
   config.rs       # Reads and writes encryptest.toml. Checks the maintainer names.
-  envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload.
-  keys.rs         # The keyring: makes the project key of an epoch, reads the personal key and unlocks the project key. Checks the keyring. encr keygen.
-  crypt.rs        # encr encrypt, encr decrypt and encr textconv. Replaces the test bodies in a source. The cache.
-  files.rs        # Finds the test files and the data files in the given paths, with the [test-files] and [data-files] settings.
+  envelope.rs     # Encrypts and decrypts one envelope: the marker line and the payload. Finds an encrypted data file.
+  keys.rs         # The keyring: makes the project key of an epoch, reads all the keys of a personal key file, and unlocks each epoch with the key of a maintainer. Checks the keyring. encr keygen.
+  crypt.rs        # encr encrypt, encr decrypt and encr textconv. Replaces the test bodies in a source, and encrypts the data files. The cache.
+  files.rs        # Finds the test files and the data files in the given paths, with the [test-files] and [data-files] settings. Gives the kind of each file.
   paths.rs        # The paths that contain the name of the tool, the git directory and the run directory. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
-  run.rs          # encr run and encr ci. Decrypts on disk, runs the command and restores the files.
+  run.rs          # encr run and encr ci. Decrypts the tests and the data files on disk, runs the command and restores the files.
   summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
   sync.rs         # encr keys sync and encr keys rotate. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/
+    mod.rs        # The modules of cli.
     command.rs    # The clap definitions. No logic.
     reader.rs     # Reader
     init.rs       # encr init.
@@ -31,16 +32,16 @@ src/
     python.rs     # The same as rust.rs, for Python.
     snapshots/    # The insta snapshots of the parsers.
 tests/
-  fixtures/rust/   # A Rust crate for snapshot tests and end-to-end tests.
-  fixtures/python/ # A Python project with pytest tests, for snapshot tests and end-to-end tests.
+  fixtures/rust/   # A Rust crate for snapshot tests and end-to-end tests. data/ has a text data file and a binary data file.
+  fixtures/python/ # A Python project with pytest tests, for snapshot tests and end-to-end tests. data/ is the same as in the Rust crate.
   fixtures/keys/   # Test keys only. See "Test keys".
   cli.rs           # The trycmd harness for the encr binary.
   cli/             # One <name>.toml file for each case, and <name>.in and <name>.out directories if the case needs files.
-  common/mod.rs    # The shared helpers of run.rs, ci.rs and crypt.rs: copy and encrypt a fixture project, run encr and git.
+  common/mod.rs    # The shared helpers of run.rs, ci.rs, maintainers.rs and crypt.rs: copy and encrypt a fixture project, run encr and git.
   run.rs           # End-to-end tests for encr run on a copy of each fixture project.
   ci.rs            # End-to-end tests for encr ci on a copy of each fixture project.
-  maintainers.rs   # End-to-end tests for maintainers with different key types, for key rotation and for a passphrase key without a terminal.
-  crypt.rs         # End-to-end tests for encr decrypt and encr encrypt in a git repository.
+  maintainers.rs   # End-to-end tests for maintainers with different key types, for key rotation, for a passphrase key without a terminal, and for two keys in the default personal key file.
+  crypt.rs         # End-to-end tests for encr decrypt and encr encrypt in a git repository, and for the git diff driver.
 ```
 
 ## CLI
