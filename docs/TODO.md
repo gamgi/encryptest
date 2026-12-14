@@ -22,7 +22,7 @@ Remove the completed tasks when the increment is complete.
 
 See "Data files" in `docs/design.md`.
 
-- [ ] Rename the table `[files]` to `[test-files]`.
+- [x] Rename the table `[files]` to `[test-files]`.
   Encryptest also reads `[files]` as `[test-files]`, but the documentation does not tell this.
   If `encryptest.toml` contains the two tables, each command stops with an error.
   The error messages give `test-files.extend-exclude`.

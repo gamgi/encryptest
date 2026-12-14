@@ -38,7 +38,7 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
 pub fn status(check: bool) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let default = Files::default();
-    let settings = config.files.as_ref().unwrap_or(&default);
+    let settings = config.test_files.as_ref().unwrap_or(&default);
     let files = files::find(Path::new("."), &[PathBuf::from(".")], settings)?
         .into_iter()
         .map(|path| {

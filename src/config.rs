@@ -9,7 +9,8 @@ use toml_edit::{Array, DocumentMut, Table};
 pub struct Config {
     #[serde(default)]
     pub project: Project,
-    pub files: Option<Files>,
+    #[serde(rename = "test-files", alias = "files")]
+    pub test_files: Option<Files>,
     pub encrypt: Option<Encrypt>,
     #[serde(default)]
     pub maintainers: BTreeMap<String, Vec<String>>,
@@ -224,7 +225,7 @@ mod tests {
         [project]
         epoch = 3                      # The epoch of the project key. The default is 1.
 
-        [files]                        # Optional. These keys have the same meaning as in ruff.
+        [test-files]                   # Optional. The keys are the same as in ruff.
         include = ["*.rs", "test_*.py", "*_test.py"]  # The default is ["*.rs", "test_*.py", "*_test.py"].
         extend-include = ["*.pyw"]
         exclude = [".*/", "target/"]   # The default is [".*/", "target/"].
@@ -335,6 +336,23 @@ mod tests {
     }
 
     #[test]
+    fn test_files_has_an_old_name() {
+        for table in ["test-files", "files"] {
+            let config = parse(&format!("[{table}]\nextend-exclude = [\"x\"]")).unwrap();
+            assert_eq!(config.test_files.unwrap().extend_exclude, ["x"]);
+        }
+    }
+
+    #[test]
+    fn test_files_and_its_old_name_are_an_error() {
+        let error = parse("[test-files]\n[files]").unwrap_err();
+        assert!(
+            error.to_string().contains("duplicate field `test-files`"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn set_epoch_keeps_the_comments() {
         let path = crate::paths::temp("epoch.toml");
         fs::write(&path, EXAMPLE).unwrap();
@@ -361,7 +379,10 @@ mod tests {
         for key in SECURITY_SETTINGS {
             for (text, name) in [
                 (format!("{key} = \"x\""), key.to_string()),
-                (format!("[files]\n{key} = \"x\""), format!("files.{key}")),
+                (
+                    format!("[test-files]\n{key} = \"x\""),
+                    format!("test-files.{key}"),
+                ),
             ] {
                 let error = parse(&text).unwrap_err();
                 assert_eq!(
@@ -379,7 +400,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_errors() {
         for (text, key) in [
-            ("[files]\nincludes = []", "includes"),
+            ("[test-files]\nincludes = []", "includes"),
             ("[project]\nepochs = 2", "epochs"),
             ("[encrypt]\nnotes = \"x\"", "notes"),
             ("[file]", "file"),

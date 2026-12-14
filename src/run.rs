@@ -126,7 +126,7 @@ fn with_decrypted_tests<T>(
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     let result = with_changed_files(
         Path::new("."),
-        &config.files.unwrap_or_default(),
+        &config.test_files.unwrap_or_default(),
         show_files,
         |language, source| crypt::decrypt_source(language, source, &mut project_keys),
         |decrypted| {

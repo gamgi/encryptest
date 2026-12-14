@@ -40,7 +40,7 @@ pub fn encrypt_source(
         }
         if let Err(problem) = &test.last_line {
             bail!(
-                "cannot encrypt test {}: {problem}: to keep the file in plain text, add it to files.extend-exclude",
+                "cannot encrypt test {}: {problem}: to keep the file in plain text, add it to test-files.extend-exclude",
                 test.name
             );
         }
@@ -99,7 +99,7 @@ pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
     let epoch = config.project.epoch;
     let recipient = keys::public_key(project_dir, epoch)?;
     let note = config.encrypt.unwrap_or_default().note;
-    let settings = config.files.unwrap_or_default();
+    let settings = config.test_files.unwrap_or_default();
     let cache_dir = paths::run_dir(project_dir)?.join("cache");
     rewrite(
         project_dir,
@@ -136,7 +136,7 @@ pub fn encrypt(project_dir: &Path, paths: &[PathBuf]) -> Result<()> {
 
 pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Path>) -> Result<()> {
     let config = config::load(&project_dir.join(paths::CONFIG_FILE))?;
-    let settings = config.files.unwrap_or_default();
+    let settings = config.test_files.unwrap_or_default();
     let identity_path = keys::identity_path(identity_path)?;
     let mut project_keys = project_keys(keys::unlocker(project_dir.to_path_buf(), identity_path));
     let run_dir = paths::run_dir(project_dir)?;
@@ -412,7 +412,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "cannot encrypt test double: the return type i32 is not supported: to keep the file in plain text, add it to files.extend-exclude"
+            "cannot encrypt test double: the return type i32 is not supported: to keep the file in plain text, add it to test-files.extend-exclude"
         );
     }
 

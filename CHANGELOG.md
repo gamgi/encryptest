@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Changed
+
+- The table `[files]` in `encryptest.toml` is renamed to `[test-files]`.
+  Rename the table in your `encryptest.toml`.
+
 ## [0.2.1] - 2026-12-12
 
 ### Fixed
