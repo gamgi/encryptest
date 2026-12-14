@@ -43,6 +43,39 @@ pub fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>
     (dir, encrypted)
 }
 
+pub const DATA_FILES: [(&str, &[u8]); 2] = [
+    ("data/text.txt", b"secret text\n"),
+    ("data/binary.bin", &[0, 159, 146, 150, 255]),
+];
+
+/// Copies the fixture project, adds the data files, encrypts it for alice and gives the bytes of the data files.
+pub fn encrypted_fixture_with_data(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>>) {
+    let dir = copy_fixture(fixture, name);
+    fs::create_dir(dir.join("data")).unwrap();
+    for (file, content) in DATA_FILES {
+        fs::write(dir.join(file), content).unwrap();
+    }
+    encr_ok(&dir, &["init", "--name", "alice", "--key", ALICE]);
+    let config = dir.join("encryptest.toml");
+    let text = fs::read_to_string(&config).unwrap() + "\n[data-files]\ninclude = [\"data/**\"]\n";
+    fs::write(&config, text).unwrap();
+    encr_ok(&dir, &["encrypt", "."]);
+    let encrypted = read_data_files(&dir);
+    assert!(
+        encrypted
+            .iter()
+            .all(|content| content.starts_with(b"encryptest "))
+    );
+    (dir, encrypted)
+}
+
+pub fn read_data_files(dir: &Path) -> Vec<Vec<u8>> {
+    DATA_FILES
+        .iter()
+        .map(|(file, _)| fs::read(dir.join(file)).unwrap())
+        .collect()
+}
+
 pub fn encr_ok(dir: &Path, args: &[&str]) -> String {
     let (success, log) = run_captured(encr(dir).args(args));
     assert!(success, "encr {args:?}: {log}");

@@ -10,7 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use common::{PYTEST, PYTHON, RUST, encr, encrypted_fixture, git, key, read_files, run_captured};
+use common::{
+    DATA_FILES, PYTEST, PYTHON, RUST, encr, encrypted_fixture, encrypted_fixture_with_data, git,
+    key, read_data_files, read_files, run_captured,
+};
 
 #[test]
 fn run_cargo_test_restores_the_files() {
@@ -25,6 +28,25 @@ fn run_cargo_test_restores_the_files() {
     assert!(success, "{log}");
     assert_eq!(read_files(&RUST, &dir), encrypted);
     assert!(!dir.join(".encryptest/run/backup").exists());
+}
+
+#[test]
+fn run_decrypts_the_data_files() {
+    let (dir, encrypted) = encrypted_fixture_with_data(&RUST, "run-data");
+    let [(text, plain_text), (binary, plain_binary)] = DATA_FILES;
+    fs::write(dir.join("expected.bin"), plain_binary).unwrap();
+    let script = format!("cat {text} && cmp {binary} expected.bin");
+    let (success, log) = run_captured(
+        encr(&dir)
+            .arg("run")
+            .arg("-i")
+            .arg(key("alice.key"))
+            .args(["--", "sh", "-c", &script]),
+    );
+    assert!(success, "{log}");
+    assert!(log.contains(str::from_utf8(plain_text).unwrap()), "{log}");
+    assert!(log.contains(&format!("decrypted ./{binary}")), "{log}");
+    assert_eq!(read_data_files(&dir), encrypted);
 }
 
 #[test]

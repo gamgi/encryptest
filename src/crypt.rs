@@ -79,16 +79,8 @@ fn cache_entry(plaintext: &[u8], epoch: u32, envelope: &str) -> CacheEntry {
 }
 
 /// Gives the source with each encrypted test body decrypted, and the number of changed tests.
-pub fn decrypt_source(
-    language: Language,
-    source: &str,
-    identity: impl FnMut(u32) -> Result<x25519::Identity>,
-) -> Result<(String, usize)> {
-    decrypt_source_to_cache(language, source, identity, &mut Vec::new())
-}
-
-/// The same as `decrypt_source`, and adds an entry to the cache for each decrypted test.
-fn decrypt_source_to_cache(
+/// Adds an entry to the cache for each decrypted test.
+fn decrypt_source(
     language: Language,
     source: &str,
     mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
@@ -213,15 +205,8 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
         "decrypted",
         |path, kind, content| {
             let mut cache = Vec::new();
-            let changed = if envelope::is_encrypted_data(content) {
-                Changed::Data(decrypt_data(content, &mut project_keys, &mut cache)?)
-            } else if kind == Kind::Test {
-                let language = Language::of(path)?;
-                let source = str::from_utf8(content)?;
-                let (source, count) =
-                    decrypt_source_to_cache(language, source, &mut project_keys, &mut cache)?;
-                Changed::Tests(source, count)
-            } else {
+            let Some(changed) = decrypt_file(path, kind, content, &mut project_keys, &mut cache)?
+            else {
                 return Ok(None);
             };
             if let Some(file) = cache_file(&cache_dir, project_dir, path)?
@@ -234,6 +219,27 @@ pub fn decrypt(project_dir: &Path, paths: &[PathBuf], identity_path: Option<&Pat
             Ok(Some(changed))
         },
     )
+}
+
+/// Gives the decrypted content of a file, and adds an entry to the cache for each decryption.
+/// The content tells if the file is an encrypted data file.
+pub fn decrypt_file(
+    path: &Path,
+    kind: Kind,
+    content: &[u8],
+    mut identity: impl FnMut(u32) -> Result<x25519::Identity>,
+    cache: &mut Vec<CacheEntry>,
+) -> Result<Option<Changed>> {
+    if envelope::is_encrypted_data(content) {
+        Ok(Some(Changed::Data(decrypt_data(content, identity, cache)?)))
+    } else if kind == Kind::Test {
+        let language = Language::of(path)?;
+        let source = str::from_utf8(content)?;
+        let (source, count) = decrypt_source(language, source, &mut identity, cache)?;
+        Ok(Some(Changed::Tests(source, count)))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Gives the cache file of the source file, or `None` if the source file is not in the project directory.
@@ -322,7 +328,12 @@ fn plaintext(
     let Ok(language) = Language::of(path) else {
         return Ok(content.to_vec());
     };
-    let (source, _) = decrypt_source(language, str::from_utf8(content)?, identity)?;
+    let (source, _) = decrypt_source(
+        language,
+        str::from_utf8(content)?,
+        identity,
+        &mut Vec::new(),
+    )?;
     Ok(source.into_bytes())
 }
 
@@ -341,7 +352,7 @@ pub fn project_keys(
 }
 
 /// The new content of a file.
-enum Changed {
+pub enum Changed {
     Tests(String, usize),
     Data(Vec<u8>),
 }
@@ -457,8 +468,13 @@ mod tests {
                     .all(|t| language.is_encrypted(t, &encrypted[t.body.clone()]))
             );
 
-            let (decrypted, _) =
-                decrypt_source(language, &encrypted, |_| Ok(identity.clone())).unwrap();
+            let (decrypted, _) = decrypt_source(
+                language,
+                &encrypted,
+                |_| Ok(identity.clone()),
+                &mut Vec::new(),
+            )
+            .unwrap();
             assert_eq!(decrypted, source);
         }
     }
@@ -501,7 +517,12 @@ mod tests {
         let (language, source) = FIXTURES[0];
         let (encrypted, _) =
             encrypt_source(language, source, &recipient, 1, None, &mut Vec::new()).unwrap();
-        let result = decrypt_source(language, &encrypted, keys::unlocker(dir, key_path("bob")));
+        let result = decrypt_source(
+            language,
+            &encrypted,
+            keys::unlocker(dir, key_path("bob")),
+            &mut Vec::new(),
+        );
         assert!(result.is_err());
     }
 
@@ -555,8 +576,7 @@ mod tests {
         let (encrypted, _) =
             encrypt_source(language, source, &recipient, 1, note, &mut Vec::new()).unwrap();
         let mut cache = Vec::new();
-        decrypt_source_to_cache(language, &encrypted, |_| Ok(identity.clone()), &mut cache)
-            .unwrap();
+        decrypt_source(language, &encrypted, |_| Ok(identity.clone()), &mut cache).unwrap();
         (recipient, encrypted, cache)
     }
 

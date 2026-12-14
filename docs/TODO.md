@@ -43,7 +43,7 @@ See "Data files" in `docs/design.md`.
   Check: unit tests in `src/crypt.rs`.
 - [x] The cache keeps the ciphertext of an unchanged data file.
   Check: a unit test does `decrypt` and then `encrypt`, and the bytes do not change.
-- [ ] `encr run` and `encr ci` decrypt the data files.
+- [x] `encr run` and `encr ci` decrypt the data files.
   The summary of `encr ci` is `decrypted N tests and M files`.
   Check: the end-to-end tests in `tests/run.rs` and `tests/ci.rs`.
 - [ ] `encr run` gives the names of the files that changed during the run.

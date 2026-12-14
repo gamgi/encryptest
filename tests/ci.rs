@@ -4,7 +4,8 @@ mod common;
 use std::{fs, path::Path, process::Command};
 
 use common::{
-    PYTEST, PYTHON, RUST, copy_fixture, encr, encrypt_fixture, encrypted_fixture, key, read_files,
+    DATA_FILES, PYTEST, PYTHON, RUST, copy_fixture, encr, encrypt_fixture, encrypted_fixture,
+    encrypted_fixture_with_data, key, read_data_files, read_files,
 };
 
 /// Gives `encr ci` with the key of alice in `ENCRYPTEST_KEY`.
@@ -33,7 +34,7 @@ fn exit_code_and_log(command: &mut Command) -> (Option<i32>, String) {
 fn cargo_test_shows_only_the_summary() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "ci-cargo");
     let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "cargo", "test"]));
-    let log = "decrypted 10 tests\ntests passed: 0 failed, 9 passed\n";
+    let log = "decrypted 10 tests and 0 files\ntests passed: 0 failed, 9 passed\n";
     assert_eq!(result, (Some(0), log.into()));
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }
@@ -44,9 +45,23 @@ fn pytest_shows_only_the_summary() {
     let mut command = ci(&dir, &["--trusted", "--"]);
     let result = exit_code_and_log(command.args(PYTEST));
     // The parametrized test gives two passed tests.
-    let log = "decrypted 9 tests\ntests passed: 0 failed, 10 passed\n";
+    let log = "decrypted 9 tests and 0 files\ntests passed: 0 failed, 10 passed\n";
     assert_eq!(result, (Some(0), log.into()));
     assert_eq!(read_files(&PYTHON, &dir), encrypted);
+}
+
+#[test]
+fn summary_gives_the_number_of_data_files() {
+    let (dir, encrypted) = encrypted_fixture_with_data(&PYTHON, "ci-data");
+    let [(text, _), (binary, plain_binary)] = DATA_FILES;
+    fs::write(dir.join("expected.bin"), plain_binary).unwrap();
+    let script = format!(
+        "grep -qx 'secret text' {text} && cmp -s {binary} expected.bin && echo '1 passed in 0.01s'"
+    );
+    let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", &script]));
+    let log = "decrypted 9 tests and 2 files\ntests passed: 0 failed, 1 passed\n";
+    assert_eq!(result, (Some(0), log.into()));
+    assert_eq!(read_data_files(&dir), encrypted);
 }
 
 #[test]
@@ -60,7 +75,7 @@ fn failed_test_shows_only_the_summary() {
     let encrypted = encrypt_fixture(&RUST, &dir);
     let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "cargo", "test"]));
     // Cargo does not run the integration tests after a failure in the unit tests.
-    let log = "decrypted 10 tests\ntests failed: 1 failed, 5 passed\n";
+    let log = "decrypted 10 tests and 0 files\ntests failed: 1 failed, 5 passed\n";
     assert_eq!(result, (Some(1), log.into()));
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }
@@ -76,7 +91,10 @@ fn output_result_shows_only_the_result() {
         let result = exit_code_and_log(command.args(summary));
         assert_eq!(
             result,
-            (Some(0), "decrypted 9 tests\ntests passed\n".into())
+            (
+                Some(0),
+                "decrypted 9 tests and 0 files\ntests passed\n".into()
+            )
         );
     }
 }
@@ -88,7 +106,10 @@ fn two_summaries_give_unknown_result() {
     let result = exit_code_and_log(&mut ci(&dir, &["--trusted", "--", "sh", "-c", script]));
     assert_eq!(
         result,
-        (Some(1), "decrypted 9 tests\nunknown result\n".into())
+        (
+            Some(1),
+            "decrypted 9 tests and 0 files\nunknown result\n".into()
+        )
     );
 }
 
@@ -105,7 +126,7 @@ fn test_command_gets_no_encryptest_variables() {
         result,
         (
             Some(0),
-            "decrypted 9 tests\ntests passed: 0 failed, 1 passed\n".into()
+            "decrypted 9 tests and 0 files\ntests passed: 0 failed, 1 passed\n".into()
         )
     );
 }
