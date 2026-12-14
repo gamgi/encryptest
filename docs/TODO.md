@@ -72,7 +72,7 @@ See "Diff driver" in `docs/design.md`.
 - [x] `git diff` and `git log -p` show the plaintext of an encrypted test and of an encrypted data file.
   Check: an end-to-end test in `tests/crypt.rs` with `diff=encryptest` and `diff.encryptest.textconv`, with the key of a maintainer and without a key.
   Without a key, the output contains the ciphertext, and git exits with 0.
-- [ ] Mark "Git diff driver" in `README.md`.
+- [x] Mark "Git diff driver" in `README.md`.
   Check: `README.md` and "Diff driver" in `docs/design.md` agree with the tool.
 
 ## Open questions

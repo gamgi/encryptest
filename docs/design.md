@@ -7,7 +7,7 @@
 The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
-- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync` and `encr keys rotate` are available.
+- Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
 - Hardened mode is not available.
   `encr run` and `encr ci` have the mode option `--trusted`, but not `--hardened`, `--network` or a sandbox backend.
   `encr ci` stops with an error if you do not give `--trusted`.

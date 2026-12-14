@@ -134,10 +134,10 @@ printf '#!/bin/sh\nexec encr status --check\n' > .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 
-Show the plaintext changes of encrypted tests in `git diff`, `git log -p` and `git blame` (see [Diff driver](docs/design.md#diff-driver)):
+Show the plaintext changes of encrypted tests and data files in `git diff`, `git log -p`, `git show` and `git blame` (see [Diff driver](docs/design.md#diff-driver)):
 ```shell
 # Once per repository: match your [test-files] and [data-files]
-printf '*.rs diff=encryptest\ntest_*.py diff=encryptest\n' >> .gitattributes
+printf '*.rs diff=encryptest\ntest_*.py diff=encryptest\n**/snapshots/*.snap diff=encryptest\n' >> .gitattributes
 
 # Once per clone
 git config diff.encryptest.textconv "encr textconv"
@@ -161,7 +161,7 @@ General:
 - [x] Excluding single tests with a comment
 - [x] Automatically decrypting when running tests
 - [x] Automatic restoration after interruption
-- [ ] Git diff driver for encrypted tests and data files
+- [x] Git diff driver for encrypted tests and data files
 - [ ] Git merge driver for encrypted tests and data files
 - [x] Guards against misuse in CI (`encr run` in CI, `--trusted` with `pull_request_target`)
 
