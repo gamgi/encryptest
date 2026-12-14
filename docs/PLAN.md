@@ -178,6 +178,17 @@ Scope:
 - Move the helpers that `tests/maintainers.rs` copies to `tests/common/mod.rs`.
   These helpers are `encr`, `run_captured`, `copy_dir`, `read_files`, `temp_dir` and the other helpers that are the same as in `tests/common/mod.rs`.
   See "End-to-end tests" in `docs/patterns.md`.
+- An error for `-i` and `--identity` in `encr encrypt`.
+  The error tells the user that `encr encrypt` does not use a personal key, and gives the commands that read a personal key.
+  See "Personal key" in `docs/design.md`.
+- More than one age key in one personal key file, for example one key for each project.
+  For each epoch, the commands use the key whose public key is in a `<name>.recipients` file.
+  If no key matches, the error gives the public keys that the command tried, and tells the user how to get access.
+  The commands tell the user the name of the maintainer of the key.
+  `encr status` gives the name of the maintainer of the key, and it does not decrypt with the key.
+  The sequence of the key files does not change.
+  `ENCRYPTEST_KEY` contains one key.
+  See "Personal key" in `docs/design.md`.
 
 Exit criteria:
 
@@ -190,6 +201,13 @@ Exit criteria:
 - `git diff` shows the plaintext changes of an encrypted test and of an encrypted data file to a maintainer.
 - Without a key, `git diff` shows the ciphertext and exits with 0.
 - `tests/maintainers.rs` does not contain a copy of a helper in `tests/common/mod.rs`.
+- `encr encrypt -i <path>` stops with an error that gives `encr decrypt`, `encr run`, `encr keys sync` and `encr textconv`.
+- `~/.config/encryptest/identity` contains two age keys, and two projects have different maintainers with these keys.
+  Without `-i`, `encr decrypt` decrypts the tests of each project, and tells the name of the maintainer.
+- If no key in the file matches, `encr decrypt` stops with an error that gives the public keys of the file.
+- An SSH key with a passphrase that does not match a maintainer gives this error, and the command does not ask for the passphrase.
+- `encr status` gives the name of the maintainer of the key.
+  It does not ask for a passphrase, and it does not fail without a key file.
 
 ## Increment 7: Hardened mode
 

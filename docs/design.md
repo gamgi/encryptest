@@ -30,6 +30,10 @@ At this time, these limitations apply:
 - From `encryptest.toml`, encryptest uses only `project.epoch`, `[test-files]`, `[data-files]`, `encrypt.note` and `[maintainers]`.
   It accepts `encrypt.parts`, `encrypt.style` and `encrypt.license`, but it ignores them.
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
+- Encryptest uses only the first key in an age identity file (see "Personal key").
+  It tries the key on each `.age` file of the epoch, and it does not tell you the name of the maintainer.
+  If you give `-i` to `encr encrypt`, the error does not tell you that `encr encrypt` does not use a personal key.
+  `encr status` does not give the name of the maintainer of your key.
 
 ## Configuration
 
@@ -325,14 +329,16 @@ For a temporary file, git keeps the file name, thus the driver can find the lang
 If a file contains no envelope, the driver writes the file without changes, and it does not read a key.
 If the plaintext of a data file is not UTF-8 text, the driver writes only one line: `binary data, <size> bytes, sha256 <hash>`.
 
-The driver finds the personal key in the same sequence as `encr decrypt` (see "Personal key").
+The driver finds the personal key in the same sequence as `encr decrypt`, and it finds the key that matches each epoch in the same way (see "Personal key").
 It never asks for a passphrase, because git calls it one time for each version of each file.
 Thus, a key with a passphrase cannot decrypt in the driver.
 To see the plaintext in diffs, use an age identity without a passphrase:
 
-1. Run `encr keygen -o ~/.config/encryptest/identity`.
+1. Add a key to `~/.config/encryptest/identity` (see "Add a key to the identity file").
 2. Add its public key to your keys with `encr maintainer add <name> --key <public key>`.
 3. Run `encr keys sync`.
+
+When `~/.config/encryptest/identity` exists, the commands do not use your SSH key (see "Personal key").
 
 If the driver cannot decrypt an envelope of a file, it writes the file without changes, and it writes the reason on stderr.
 It exits with 0, because a different exit code stops `git diff`.
@@ -513,29 +519,59 @@ age -d -i ~/.ssh/id_ed25519 .encryptest/keys/e2/alice.age
 
 ### Personal key
 
-Only these commands read your private personal key:
+Only these commands use your private personal key to decrypt:
 
 - `encr decrypt`
 - `encr run`
 - `encr keys sync`
 - `encr textconv`, only if you set up the diff driver and the file contains an envelope (see "Diff driver")
 
-The other commands use only public keys.
-Thus, a contributor can use encryptest, and encryptest does not read the private keys of the contributor.
+`encr status` reads your personal key file only to get your public keys (see "Status of your key").
+It does not decrypt with the private keys.
+The other commands do not read your personal key file.
+Thus, a contributor can use encryptest, and encryptest does not decrypt with the private keys of the contributor.
 
-The commands find the personal key in this sequence:
+The commands find the personal key file in this sequence:
 
 1. The option `-i <path>` or `--identity <path>`.
 2. The environment variable `ENCRYPTEST_IDENTITY`, which contains a path.
 3. `~/.config/encryptest/identity`, which is an age identity file.
-   For example, `encr keygen -o ~/.config/encryptest/identity` makes this file.
 4. `~/.ssh/id_ed25519`, and then `~/.ssh/id_rsa`.
 
-The commands tell you which key file they use.
-If the key cannot decrypt a `.age` file of the epoch, the command stops with an error.
-It does not try other keys.
+The commands use the first file that exists, and they do not read the other files.
+`~/.config/encryptest/identity` contains only age keys, not SSH keys.
+Thus, if `~/.config/encryptest/identity` exists, the commands do not use `~/.ssh/id_ed25519` or `~/.ssh/id_rsa`.
+To use an SSH key when this file exists, give the SSH key with `-i` or `ENCRYPTEST_IDENTITY`.
 
-If the key is an SSH key with a passphrase, the command asks for the passphrase.
+A personal key file is an age identity file or one SSH private key.
+An age identity file can contain one or more age keys, one key on each line.
+Thus, you can have a different key for each project in one file.
+This applies to `~/.config/encryptest/identity`, and also to a file that you give with `-i` or `ENCRYPTEST_IDENTITY`.
+
+For each epoch, the command finds the key in the file that matches a maintainer:
+
+1. The command gets the public key of each key in the file.
+   For an SSH key, the public key is in the key file without encryption.
+   Thus, the command does not need the passphrase to get the public key.
+2. It finds the `<name>.recipients` files of the epoch that contain one of these public keys.
+   It compares only the type and the key of an SSH key, not the comment.
+   If more than one name matches, it uses the first name in alphabetical order.
+3. It decrypts `<name>.age` with the key that matches.
+
+This applies to `encr decrypt`, `encr run`, `encr keys sync` and `encr textconv`, and to all the epochs.
+Thus, a key can decrypt the tests of an old epoch also if a different key in the file matches the current epoch.
+
+The commands tell you the key file and the name of the maintainer, for example `using key file /home/alice/.config/encryptest/identity (alice)`.
+They tell you this when they use a key of a maintainer for the first time.
+If the keys match different maintainers in different epochs, the commands give one line for each maintainer.
+
+If no key in the file matches a maintainer of the epoch, the command stops with an error.
+The error gives the public keys that the command tried.
+It tells you to ask a maintainer to add one of these keys with `encr maintainer add <name> --key <public key>`, and then to run `encr keys sync` (see "Maintainers").
+If a `<name>.age` file does not contain the project key of the epoch, the command also stops with an error.
+
+If the key that matches is an SSH key with a passphrase, the command asks for the passphrase.
+If the key does not match, the command does not ask for the passphrase.
 It reads the passphrase from the terminal (`/dev/tty`), with echo off.
 It asks only one time.
 It does not read the passphrase from stdin, because in `encr run` stdin is for the test command.
@@ -543,6 +579,12 @@ If there is no terminal, the command stops with an error.
 The error tells you to run the command in a terminal, or to give a key without a passphrase with `-i` or `ENCRYPTEST_IDENTITY`.
 
 `encr textconv` does not tell you the key file, does not ask for a passphrase, and does not stop with an error (see "Diff driver").
+
+`encr encrypt` does not use a personal key.
+It encrypts to the public project key of the current epoch, in `.encryptest/keys/e<epoch>/public_key`.
+If you give `-i` or `--identity` to `encr encrypt`, it stops with an error.
+The error tells you this, and gives the commands that read a personal key: `encr decrypt`, `encr run`, `encr keys sync` and `encr textconv`.
+`encr encrypt` ignores `ENCRYPTEST_IDENTITY`.
 
 `encr keygen -o <path>` makes a new age identity file.
 The option `-o` is necessary.
@@ -553,7 +595,46 @@ The command writes the public key to stderr.
 Keep a backup of the identity, because without it you cannot decrypt the tests.
 
 `encr ci` does not use a personal key.
-It uses only `ENCRYPTEST_KEY`.
+It uses only `ENCRYPTEST_KEY`, which contains one age key.
+
+#### Add a key to the identity file
+
+To make `~/.config/encryptest/identity` with its first key, run this command:
+
+```sh
+encr keygen -o ~/.config/encryptest/identity
+```
+
+`encr keygen -o <path>` makes the file with the permissions `0600`.
+Do not use `encr keygen -o - > <path>` for a new file.
+The shell makes the new file with the permissions of the umask, for example `0644`.
+Then other users can read your key.
+
+To add a key to the file, run this command:
+
+```sh
+encr keygen -o - >> ~/.config/encryptest/identity
+```
+
+The file exists, thus its permissions do not change.
+Each command writes the public key of the new key to stderr.
+To use the new key in a project, a maintainer adds the public key with `encr maintainer add <name> --key <public key>`, and then runs `encr keys sync` (see "Maintainers").
+
+#### Status of your key
+
+`encr status` gives the name of the maintainer of your key.
+It finds the personal key file in the same sequence as `encr decrypt`, thus it also accepts `-i <path>`.
+It compares the public keys of the file with the `<name>.recipients` files of the current epoch.
+It does not ask for a passphrase, and it does not decrypt a `.age` file.
+
+`encr status` gives one of these lines:
+
+- `personal key: <path> (<name>)` if a key in the file matches the maintainer `<name>`.
+- `personal key: no key in <path> is in the keyring` if no key in the file matches a maintainer.
+- `personal key: cannot read <path>: <reason>` if the command cannot get the public keys from the file.
+
+If no personal key file exists, `encr status` does not give a line about the key.
+The line about the key does not change the exit code of `encr status --check`.
 
 ### Integrity
 
@@ -569,7 +650,7 @@ The keys are correct when these conditions are true:
 `encr status` and `encr keys rotate` check only the conditions that do not need a private key.
 If a condition is false, `encr keys rotate` stops with an error, and it does not rotate the project key.
 `encr keys sync` checks all the conditions.
-It can check only the `.age` files that your personal key can decrypt.
+It can check only the `.age` files that a key in your personal key file can decrypt.
 
 ### Maintainers
 

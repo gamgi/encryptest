@@ -75,6 +75,39 @@ See "Diff driver" in `docs/design.md`.
 - [x] Mark "Git diff driver" in `README.md`.
   Check: `README.md` and "Diff driver" in `docs/design.md` agree with the tool.
 
+### Personal keys
+
+See "Personal key" in `docs/design.md`.
+
+- [ ] `encr encrypt` stops with an error for `-i` and `--identity`.
+  Add a hidden option to `Encrypt` in `src/cli/command.rs` that always gives the error, as the hidden `--key` in `Identity`.
+  The option does not read `ENCRYPTEST_IDENTITY`.
+  The error tells the user that `encr encrypt` does not use a personal key, and that it encrypts to `.encryptest/keys/e<epoch>/public_key`.
+  It gives the commands that read a personal key: `encr decrypt`, `encr run`, `encr keys sync` and `encr textconv`.
+  Check: a `trycmd` case for `encr encrypt -i <path>`.
+- [ ] A personal key file gives all its keys, and the public key of each key.
+  An age identity file gives each age key in the file.
+  An SSH key file gives one key, and its public key without the passphrase.
+  The age crate does not give the public key of an SSH identity, thus read it from the key file.
+  Check: unit tests for an identity file with two keys, and for `erin.key` without a passphrase.
+  The public key of `erin.key` is the key in `erin.key.pub`.
+- [ ] For each epoch, the commands decrypt `<name>.age` with the key whose public key is in `<name>.recipients`.
+  This applies to `unlocker`, `silent_unlocker`, `encr keys sync`, and to all the epochs.
+  The command asks for the passphrase of an SSH key only if the key matches.
+  The message is `using key file <path> (<name>)`, one time for each maintainer, and `encr textconv` does not give it.
+  If no key matches, the error gives the public keys that the command tried, and tells the user to ask a maintainer to add a key with `encr maintainer add <name> --key <public key>` and then to run `encr keys sync`.
+  Check: unit tests in `src/keys.rs` for a file with the keys of alice and bob, for a key that does not match, and for `erin.key` that does not match.
+  For `erin.key`, the test gives a passphrase reader that fails the test.
+- [ ] With two keys in `~/.config/encryptest/identity`, `encr decrypt` decrypts the tests of two projects with different maintainers.
+  Check: an end-to-end test in `tests/maintainers.rs` sets `HOME` to a temporary directory and does not give `-i` or `ENCRYPTEST_IDENTITY`.
+- [ ] `encr status` gives the line about the personal key, and accepts `-i`.
+  It reads the key file only to get the public keys, and it does not decrypt a `.age` file.
+  Check: `trycmd` cases for a key that matches, a key that does not match, and no key file.
+- [ ] Remove the limitation about the personal key file from "Limitations" in `docs/design.md`.
+  Add an entry to `CHANGELOG.md`.
+  Add "Several age keys in one personal key file" to "Feature completeness" in `README.md`, and mark it.
+  Check: `README.md` and "Personal key" in `docs/design.md` agree with the tool.
+
 ## Open questions
 
 None.

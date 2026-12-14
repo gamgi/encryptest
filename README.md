@@ -63,7 +63,8 @@ encr encrypt
 encr status
 ```
 
-Only `encr decrypt`, `encr run`, `encr keys sync` and the git diff driver (`encr textconv`) read your private key.
+Only `encr decrypt`, `encr run`, `encr keys sync` and the git diff driver (`encr textconv`) decrypt with your private key.
+`encr status` reads your key file only to find your public keys.
 Other commands never read your private keys.
 
 
