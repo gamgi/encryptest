@@ -50,6 +50,22 @@ fn run_decrypts_the_data_files() {
 }
 
 #[test]
+fn run_gives_the_files_that_changed_during_the_run() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "run-changed");
+    let (success, log) =
+        run_captured(encr(&dir).arg("run").arg("-i").arg(key("alice.key")).args([
+            "--",
+            "sh",
+            "-c",
+            "echo '// changed' >> src/lib.rs",
+        ]));
+    assert!(success, "{log}");
+    assert!(log.contains("./src/lib.rs changed during the run"), "{log}");
+    assert!(!log.contains("integration.rs changed"), "{log}");
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+}
+
+#[test]
 fn run_in_ci_gives_an_error() {
     let (dir, encrypted) = encrypted_fixture(&RUST, "run-ci");
     let (success, log) = run_captured(

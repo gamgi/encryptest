@@ -46,7 +46,7 @@ See "Data files" in `docs/design.md`.
 - [x] `encr run` and `encr ci` decrypt the data files.
   The summary of `encr ci` is `decrypted N tests and M files`.
   Check: the end-to-end tests in `tests/run.rs` and `tests/ci.rs`.
-- [ ] `encr run` gives the names of the files that changed during the run.
+- [x] `encr run` gives the names of the files that changed during the run.
   Check: an end-to-end test changes a decrypted file in the test command.
 - [x] `encr status` gives the number of encrypted and plain data files.
   `encr status --check` stops with an error for a plain data file.

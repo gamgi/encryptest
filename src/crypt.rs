@@ -97,7 +97,7 @@ fn decrypt_source(
     })
 }
 
-fn hash(plaintext: &[u8]) -> String {
+pub fn hash(plaintext: &[u8]) -> String {
     Sha256::digest(plaintext)
         .iter()
         .map(|byte| format!("{byte:02x}"))

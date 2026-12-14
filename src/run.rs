@@ -204,7 +204,13 @@ fn with_changed_files<T>(
         show_files,
         &mut change,
     )
-    .and_then(|(tests, files)| f(tests, files));
+    .and_then(|decrypted| {
+        let result = f(decrypted.tests, decrypted.data_files);
+        if show_files {
+            show_changed_files(&decrypted.written);
+        }
+        result
+    });
     write_back(project_dir, &backup_dir)?;
     result
 }
@@ -263,7 +269,26 @@ fn write_back(project_dir: &Path, backup_dir: &Path) -> Result<usize> {
     Ok(count)
 }
 
-/// Gives the number of changed tests and the number of changed data files.
+/// Shows each file that does not have the hash that encr wrote.
+fn show_changed_files(written: &[(PathBuf, String)]) {
+    for (path, hash) in written {
+        if !fs::read(path).is_ok_and(|content| crypt::hash(&content) == *hash) {
+            eprintln!(
+                "{} changed during the run: the restore removes the change",
+                path.display()
+            );
+        }
+    }
+}
+
+#[derive(Default)]
+struct Decrypted {
+    tests: usize,
+    data_files: usize,
+    /// The path and the hash of the content that encr wrote.
+    written: Vec<(PathBuf, String)>,
+}
+
 fn change_files(
     project_dir: &Path,
     test_files: &Files,
@@ -271,22 +296,22 @@ fn change_files(
     backup_dir: &Path,
     show_files: bool,
     change: &mut impl FnMut(&Path, Kind, &[u8]) -> Result<Option<Changed>>,
-) -> Result<(usize, usize)> {
-    let (mut tests, mut data_files_changed) = (0, 0);
+) -> Result<Decrypted> {
+    let mut decrypted = Decrypted::default();
     let all = [project_dir.to_path_buf()];
     for (path, kind) in files::find(project_dir, &all, test_files, data_files)? {
         let content = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
         let (changed, message) =
             match change(&path, kind, &content).with_context(|| path.display().to_string())? {
                 Some(Changed::Tests(source, count)) if count > 0 => {
-                    tests += count;
+                    decrypted.tests += count;
                     (
                         source.into_bytes(),
                         format!("{count} tests in {}", path.display()),
                     )
                 }
                 Some(Changed::Data(content)) => {
-                    data_files_changed += 1;
+                    decrypted.data_files += 1;
                     (content, path.display().to_string())
                 }
                 _ => continue,
@@ -299,12 +324,13 @@ fn change_files(
         fs::copy(&path, &partial)
             .and_then(|_| fs::rename(&partial, &backup))
             .with_context(|| format!("cannot save {}", path.display()))?;
-        fs::write(&path, changed).with_context(|| format!("cannot write {}", path.display()))?;
+        fs::write(&path, &changed).with_context(|| format!("cannot write {}", path.display()))?;
+        decrypted.written.push((path, crypt::hash(&changed)));
         if show_files {
             eprintln!("decrypted {message}");
         }
     }
-    Ok((tests, data_files_changed))
+    Ok(decrypted)
 }
 
 #[cfg(test)]
