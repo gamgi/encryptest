@@ -39,7 +39,7 @@ fn main() -> Result<()> {
     for cmd in Reader::from(&cli) {
         let result: Result<()> = match cmd {
             Command::Init { name, keys } => cli::init::init(name.as_deref(), &keys),
-            Command::Encrypt { paths } => crypt::encrypt(Path::new("."), &paths),
+            Command::Encrypt { paths, .. } => crypt::encrypt(Path::new("."), &paths),
             Command::Decrypt { paths, identity } => {
                 crypt::decrypt(Path::new("."), &paths, identity.path.as_deref())
             }

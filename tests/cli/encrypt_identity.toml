@@ -1,0 +1,9 @@
+bin.name = "encr"
+args = ["encrypt", "-i", "key.txt"]
+status.code = 2
+stderr = """
+error: invalid value 'key.txt' for '--identity <path>': encr encrypt does not use a personal key: it encrypts to .encryptest/keys/e<epoch>/public_key
+these commands read a personal key: encr decrypt, encr run, encr keys sync and encr textconv
+
+For more information, try '--help'.
+"""

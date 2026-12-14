@@ -32,7 +32,6 @@ At this time, these limitations apply:
   If `encryptest.toml` contains a key that is not in "Configuration", each command that reads `encryptest.toml` stops with an error.
 - Encryptest uses only the first key in an age identity file (see "Personal key").
   It tries the key on each `.age` file of the epoch, and it does not tell you the name of the maintainer.
-  If you give `-i` to `encr encrypt`, the error does not tell you that `encr encrypt` does not use a personal key.
   `encr status` does not give the name of the maintainer of your key.
 
 ## Configuration

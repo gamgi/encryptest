@@ -35,6 +35,10 @@ pub enum Command {
         /// The files or directories
         #[arg(value_name = "path", default_value = ".")]
         paths: Vec<PathBuf>,
+
+        // Guide users not to pass a personal key
+        #[arg(short = 'i', long = "identity", hide = true, value_name = "path", value_parser = no_identity_for_encrypt)]
+        identity: Option<String>,
     },
 
     /// Decrypt the tests in the files
@@ -157,6 +161,12 @@ pub enum KeysCommand {
 
 fn no_key_use_identity(_: &str) -> Result<String, String> {
     Err("there is no --key: give your private key file with -i/--identity".into())
+}
+
+fn no_identity_for_encrypt(_: &str) -> Result<String, String> {
+    Err("encr encrypt does not use a personal key: it encrypts to .encryptest/keys/e<epoch>/public_key\n\
+         these commands read a personal key: encr decrypt, encr run, encr keys sync and encr textconv"
+        .into())
 }
 
 fn no_key_use_env(_: &str) -> Result<String, String> {

@@ -79,7 +79,7 @@ See "Diff driver" in `docs/design.md`.
 
 See "Personal key" in `docs/design.md`.
 
-- [ ] `encr encrypt` stops with an error for `-i` and `--identity`.
+- [x] `encr encrypt` stops with an error for `-i` and `--identity`.
   Add a hidden option to `Encrypt` in `src/cli/command.rs` that always gives the error, as the hidden `--key` in `Identity`.
   The option does not read `ENCRYPTEST_IDENTITY`.
   The error tells the user that `encr encrypt` does not use a personal key, and that it encrypts to `.encryptest/keys/e<epoch>/public_key`.
