@@ -69,7 +69,7 @@ See "Diff driver" in `docs/design.md`.
   If it cannot decrypt, it writes the input without changes and the reason on stderr, and it exits with 0.
   A binary data file gives one line with the size and the SHA-256 hash.
   Check: unit tests for a test file, a text data file, a binary data file, a file without an envelope, and a key that cannot decrypt.
-- [ ] `git diff` and `git log -p` show the plaintext of an encrypted test and of an encrypted data file.
+- [x] `git diff` and `git log -p` show the plaintext of an encrypted test and of an encrypted data file.
   Check: an end-to-end test in `tests/crypt.rs` with `diff=encryptest` and `diff.encryptest.textconv`, with the key of a maintainer and without a key.
   Without a key, the output contains the ciphertext, and git exits with 0.
 - [ ] Mark "Git diff driver" in `README.md`.
