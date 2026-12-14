@@ -18,7 +18,7 @@ impl Language {
             Some("rs") => Ok(Language::Rust),
             Some("py" | "pyw" | "pyi") => Ok(Language::Python),
             _ => bail!(
-                "{} is not a Rust or Python file: remove it from the paths or from files.include",
+                "{} is not a Rust or Python file: remove it from the paths or from test-files.include, or add it to data-files.include",
                 path.display()
             ),
         }
@@ -107,7 +107,8 @@ mod tests {
         assert_eq!(Language::of(Path::new("a/b.rs")).unwrap(), Language::Rust);
         assert_eq!(Language::of(Path::new("b.py")).unwrap(), Language::Python);
         assert_eq!(Language::of(Path::new("b.pyw")).unwrap(), Language::Python);
-        assert!(Language::of(Path::new("c.txt")).is_err());
+        let error = Language::of(Path::new("c.txt")).unwrap_err().to_string();
+        assert!(error.contains("test-files.include"));
     }
 
     #[test]
