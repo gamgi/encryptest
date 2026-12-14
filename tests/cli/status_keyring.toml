@@ -4,6 +4,7 @@ fs.sandbox = true
 status.code = 1
 stdout = '''
 0 of 1 tests are not encrypted
+0 of 0 data files are not encrypted
 keyring: .encryptest/keys/e1/alice.recipients is missing
 '''
 stderr = '''

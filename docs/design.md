@@ -161,6 +161,7 @@ A file is an encrypted data file only if these conditions are true:
 - Each other line contains only base64 characters, and it has 1 to 64 characters.
 
 `encr status` gives the number of encrypted data files and the number of plain data files.
+It gives the path of each plain data file, and then the line `N of M data files are not encrypted`.
 `encr status --check` stops with an error if a file in `[data-files]` is not encrypted.
 
 `data-files.parts` accepts only `"content"`.

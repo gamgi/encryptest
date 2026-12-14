@@ -3,4 +3,5 @@ args = ["status", "--check"]
 fs.sandbox = true
 stdout = '''
 0 of 1 tests are not encrypted
+0 of 0 data files are not encrypted
 '''

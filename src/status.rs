@@ -7,7 +7,9 @@ use anyhow::{Context, Result, bail};
 
 use crate::{
     config::{self, DataFiles, Files},
-    files, keys,
+    envelope,
+    files::{self, Kind},
+    keys,
     lang::Language,
     paths,
 };
@@ -35,31 +37,56 @@ pub fn report(files: &[(PathBuf, String)]) -> Result<(String, usize)> {
     Ok((text, plain))
 }
 
+/// Gives one line for each plain data file and a summary, and the number of plain data files.
+pub fn report_data(files: &[(PathBuf, Vec<u8>)]) -> (String, usize) {
+    let mut text = String::new();
+    let mut plain = 0;
+    for (path, content) in files {
+        if !envelope::is_encrypted_data(content) {
+            text += &format!("{}\n", path.display());
+            plain += 1;
+        }
+    }
+    text += &format!("{plain} of {} data files are not encrypted\n", files.len());
+    (text, plain)
+}
+
 pub fn status(check: bool) -> Result<()> {
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
-    let default = Files::default();
-    let settings = config.test_files.as_ref().unwrap_or(&default);
+    let (default_tests, default_data) = (Files::default(), DataFiles::default());
+    let test_settings = config.test_files.as_ref().unwrap_or(&default_tests);
+    let data_settings = config.data_files.as_ref().unwrap_or(&default_data);
     let all = [PathBuf::from(".")];
-    let files = files::find(Path::new("."), &all, settings, &DataFiles::default())?
-        .into_iter()
-        .map(|(path, _)| {
-            let source = fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))?;
-            let path = path
-                .strip_prefix(".")
-                .map(Path::to_path_buf)
-                .unwrap_or(path);
-            Ok((path, source))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let (text, plain) = report(&files)?;
+    let mut test_files = Vec::new();
+    let mut data_files = Vec::new();
+    for (path, kind) in files::find(Path::new("."), &all, test_settings, data_settings)? {
+        let content = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        let path = path
+            .strip_prefix(".")
+            .map(Path::to_path_buf)
+            .unwrap_or(path);
+        match kind {
+            Kind::Test => {
+                let source = String::from_utf8(content)
+                    .with_context(|| format!("{} is not UTF-8", path.display()))?;
+                test_files.push((path, source));
+            }
+            Kind::Data => data_files.push((path, content)),
+        }
+    }
+    let (text, plain_tests) = report(&test_files)?;
+    print!("{text}");
+    let (text, plain_data) = report_data(&data_files);
     print!("{text}");
     let problems = keys::check(Path::new("."), &config);
     for problem in &problems {
         println!("keyring: {problem}");
     }
-    if check && plain > 0 {
+    if check && plain_tests > 0 {
         bail!("not all tests are encrypted");
+    }
+    if check && plain_data > 0 {
+        bail!("not all data files are encrypted");
     }
     if check && !problems.is_empty() {
         bail!("the keyring is not correct: run encr keys sync");
@@ -123,6 +150,24 @@ mod tests {
         assert_eq!(
             report(&[]).unwrap(),
             ("0 of 0 tests are not encrypted\n".to_string(), 0)
+        );
+    }
+
+    #[test]
+    fn reports_plain_data_files() {
+        let files = [
+            (
+                PathBuf::from("data/encrypted.bin"),
+                b"encryptest 1e1\nZmFrZSBwYXlsb2Fk\n".to_vec(),
+            ),
+            (PathBuf::from("data/plain.bin"), vec![0xff, 0x00, 0x0a]),
+        ];
+        assert_eq!(
+            report_data(&files),
+            (
+                "data/plain.bin\n1 of 2 data files are not encrypted\n".to_string(),
+                1
+            )
         );
     }
 

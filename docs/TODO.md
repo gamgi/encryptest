@@ -48,7 +48,7 @@ See "Data files" in `docs/design.md`.
   Check: the end-to-end tests in `tests/run.rs` and `tests/ci.rs`.
 - [ ] `encr run` gives the names of the files that changed during the run.
   Check: an end-to-end test changes a decrypted file in the test command.
-- [ ] `encr status` gives the number of encrypted and plain data files.
+- [x] `encr status` gives the number of encrypted and plain data files.
   `encr status --check` stops with an error for a plain data file.
   Check: a `trycmd` case.
 - [ ] The fixture projects have a text data file and a binary data file.

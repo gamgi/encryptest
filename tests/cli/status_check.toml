@@ -5,6 +5,7 @@ status.code = 1
 stdout = '''
 src/lib.rs: plain
 1 of 2 tests are not encrypted
+0 of 0 data files are not encrypted
 '''
 stderr = '''
 Error: not all tests are encrypted
