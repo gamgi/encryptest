@@ -3,6 +3,6 @@ args = ["decrypt"]
 fs.base = "decrypt.in"
 fs.sandbox = true
 stderr = '''
-using key file [..]/tests/fixtures/keys/alice.key
+using key file [..]/tests/fixtures/keys/alice.key (alice)
 decrypted 2 tests in src/lib.rs
 '''

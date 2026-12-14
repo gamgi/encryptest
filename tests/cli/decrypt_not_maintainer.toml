@@ -4,7 +4,6 @@ fs.base = "decrypt.in"
 fs.sandbox = true
 status.code = 1
 stderr = '''
-using key file [..]/tests/fixtures/keys/bob.key
 Error: src/lib.rs
 
 Caused by:

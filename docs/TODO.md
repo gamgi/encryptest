@@ -91,7 +91,7 @@ See "Personal key" in `docs/design.md`.
   The age crate does not give the public key of an SSH identity, thus read it from the key file.
   Check: unit tests for an identity file with two keys, and for `erin.key` without a passphrase.
   The public key of `erin.key` is the key in `erin.key.pub`.
-- [ ] For each epoch, the commands decrypt `<name>.age` with the key whose public key is in `<name>.recipients`.
+- [x] For each epoch, the commands decrypt `<name>.age` with the key whose public key is in `<name>.recipients`.
   This applies to `unlocker`, `silent_unlocker`, `encr keys sync`, and to all the epochs.
   The command asks for the passphrase of an SSH key only if the key matches.
   The message is `using key file <path> (<name>)`, one time for each maintainer, and `encr textconv` does not give it.

@@ -80,6 +80,24 @@ pub fn parse_recipient(key: &str) -> Result<Box<dyn age::Recipient + Send>> {
 pub struct PersonalKey {
     path: PathBuf,
     keys: Vec<FileKey>,
+    passphrase: Box<dyn FnMut() -> Result<String>>,
+    silent: bool,
+    /// The maintainers that the command told the user about.
+    told: BTreeSet<String>,
+}
+
+impl PersonalKey {
+    /// Gives the key at the index, and decrypts an encrypted SSH key the first time.
+    fn identity(&mut self, index: usize) -> Result<&dyn age::Identity> {
+        let private_key = &mut self.keys[index].private_key;
+        if let PrivateKey::Ssh(ssh::Identity::Encrypted(encrypted)) = private_key {
+            let decrypted = encrypted
+                .decrypt((self.passphrase)()?.into())
+                .map_err(|_| anyhow!("wrong passphrase for key file {}", self.path.display()))?;
+            *private_key = PrivateKey::Ssh(decrypted.into());
+        }
+        Ok(private_key.identity())
+    }
 }
 
 /// A private key in a personal key file, and its public key without a comment.
@@ -102,16 +120,24 @@ impl PrivateKey {
     }
 }
 
-/// Reads the personal key file, and reads the passphrase of an encrypted SSH key from the terminal.
+/// Reads the personal key file. A key that matches tells its maintainer, and an encrypted SSH key reads its passphrase from the terminal.
 pub fn read_personal_key(path: &Path) -> Result<PersonalKey> {
-    eprintln!("using key file {}", path.display());
-    read_personal_key_with(path, || read_passphrase_from_tty(path))
+    let tty_path = path.to_path_buf();
+    read_personal_key_with(path, move || read_passphrase_from_tty(&tty_path), false)
 }
 
-/// Reads an age identity file or an OpenSSH private key.
+/// Reads the personal key file. A key that matches does not tell its maintainer, and an encrypted SSH key gives an error.
+fn read_silent_personal_key(path: &Path) -> Result<PersonalKey> {
+    let key_path = path.to_path_buf();
+    let passphrase = move || bail!("key file {} has a passphrase", key_path.display());
+    read_personal_key_with(path, passphrase, true)
+}
+
+/// Reads an age identity file or an SSH private key.
 fn read_personal_key_with(
     path: &Path,
-    passphrase: impl FnOnce() -> Result<String>,
+    passphrase: impl FnMut() -> Result<String> + 'static,
+    silent: bool,
 ) -> Result<PersonalKey> {
     let text = fs::read_to_string(path)
         .with_context(|| format!("cannot read key file {}", path.display()))?;
@@ -125,11 +151,9 @@ fn read_personal_key_with(
             .collect(),
         Err(_) => {
             let identity = match ssh::Identity::from_buffer(text.as_bytes(), None) {
-                Ok(ssh::Identity::Encrypted(key)) => ssh::Identity::from(
-                    key.decrypt(passphrase()?.into())
-                        .map_err(|_| anyhow!("wrong passphrase for key file {}", path.display()))?,
-                ),
-                Ok(identity @ ssh::Identity::Unencrypted(_)) => identity,
+                Ok(identity @ (ssh::Identity::Encrypted(_) | ssh::Identity::Unencrypted(_))) => {
+                    identity
+                }
                 _ => bail!(
                     "cannot read key file {}: not an age key (AGE-SECRET-KEY-1...) or an SSH key",
                     path.display()
@@ -147,6 +171,9 @@ fn read_personal_key_with(
     Ok(PersonalKey {
         path: path.to_path_buf(),
         keys,
+        passphrase: Box::new(passphrase),
+        silent,
+        told: BTreeSet::new(),
     })
 }
 
@@ -427,8 +454,8 @@ pub fn public_key(project_dir: &Path, epoch: u32) -> Result<x25519::Recipient> {
         .map_err(|_| anyhow!("{} does not contain an age key (age1...)", path.display()))
 }
 
-/// Decrypts the project key of the epoch with the personal key.
-pub fn unlock(project_dir: &Path, epoch: u32, key: &PersonalKey) -> Result<x25519::Identity> {
+/// Decrypts the project key of the epoch with the key in the file that matches a maintainer.
+pub fn unlock(project_dir: &Path, epoch: u32, key: &mut PersonalKey) -> Result<x25519::Identity> {
     try_unlock(project_dir, epoch, key)?.ok_or_else(|| no_maintainer_error(key, epoch))
 }
 
@@ -457,10 +484,7 @@ pub fn silent_unlocker(
     given: Option<PathBuf>,
 ) -> impl FnMut(u32) -> Result<x25519::Identity> {
     unlock_each_epoch(project_dir, move || {
-        let path = identity_path(given.as_deref())?;
-        read_personal_key_with(&path, || {
-            bail!("key file {} has a passphrase", path.display())
-        })
+        read_silent_personal_key(&identity_path(given.as_deref())?)
     })
 }
 
@@ -473,7 +497,7 @@ fn unlock_each_epoch(
         if personal_key.is_none() {
             personal_key = Some(read_key()?);
         }
-        unlock(&project_dir, epoch, personal_key.as_ref().unwrap())
+        unlock(&project_dir, epoch, personal_key.as_mut().unwrap())
     }
 }
 
@@ -488,19 +512,72 @@ pub fn unlock_with(
         .ok_or_else(|| anyhow!("{key_name} is not a key of a maintainer in e{epoch}"))
 }
 
-/// Decrypts the project key of the epoch with the personal key, if the key is a key of a maintainer.
+/// Decrypts the project key of the epoch with the key in the file that matches a maintainer, if a key matches.
 pub fn try_unlock(
     project_dir: &Path,
     epoch: u32,
-    key: &PersonalKey,
+    key: &mut PersonalKey,
 ) -> Result<Option<x25519::Identity>> {
-    for file_key in &key.keys {
-        let project_key = try_unlock_with(project_dir, epoch, file_key.private_key.identity())?;
-        if project_key.is_some() {
-            return Ok(project_key);
-        }
+    let public_key = public_key(project_dir, epoch)?.to_string();
+    let Some((name, index)) = matching_maintainer(project_dir, epoch, &key.keys) else {
+        return Ok(None);
+    };
+    if !key.silent && key.told.insert(name.clone()) {
+        eprintln!("using key file {} ({name})", key.path.display());
     }
-    Ok(None)
+    let age_path = epoch_dir(project_dir, epoch).join(format!("{name}.age"));
+    let ciphertext =
+        fs::read(&age_path).with_context(|| format!("cannot read {}", age_path.display()))?;
+    let plaintext = decrypt_armored(key.identity(index)?, &ciphertext)
+        .with_context(|| format!("cannot decrypt {}", age_path.display()))?;
+    project_key_in(&age_path, plaintext, &public_key).map(Some)
+}
+
+/// Gives the first maintainer of the epoch in alphabetical order whose `<name>.recipients` contains a key of the file, and the index of that key.
+fn matching_maintainer(
+    project_dir: &Path,
+    epoch: u32,
+    keys: &[FileKey],
+) -> Option<(String, usize)> {
+    file_names(&epoch_dir(project_dir, epoch))
+        .iter()
+        .filter_map(|file| file.strip_suffix(".recipients"))
+        .find_map(|name| {
+            let recipients: BTreeSet<String> = read_recipients(project_dir, epoch, name)?
+                .iter()
+                .map(|key| without_comment(key))
+                .collect();
+            let index = keys
+                .iter()
+                .position(|key| recipients.contains(&key.public_key))?;
+            Some((name.to_string(), index))
+        })
+}
+
+/// Gives the type and the key of an SSH public key, or an age public key without changes.
+fn without_comment(public_key: &str) -> String {
+    public_key
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Checks that the plaintext of a `<name>.age` file contains the private key of `public_key`.
+fn project_key_in(
+    age_path: &Path,
+    plaintext: Vec<u8>,
+    public_key: &str,
+) -> Result<x25519::Identity> {
+    parse_identity(&String::from_utf8(plaintext)?)
+        .ok()
+        .filter(|key| key.to_public().to_string() == public_key)
+        .ok_or_else(|| {
+            anyhow!(
+                "{} does not contain the private key of {public_key}",
+                age_path.display()
+            )
+        })
 }
 
 /// Decrypts each `.age` file of the epoch that the personal key can decrypt, and checks that it contains the project key.
@@ -525,16 +602,7 @@ fn try_unlock_with(
         let ciphertext =
             fs::read(&age_path).with_context(|| format!("cannot read {}", age_path.display()))?;
         if let Ok(plaintext) = decrypt_armored(identity, &ciphertext) {
-            let key = parse_identity(&String::from_utf8(plaintext)?)
-                .ok()
-                .filter(|key| key.to_public().to_string() == public_key)
-                .ok_or_else(|| {
-                    anyhow!(
-                        "{} does not contain the private key of {public_key}",
-                        age_path.display()
-                    )
-                })?;
-            project_key = Some(key);
+            project_key = Some(project_key_in(&age_path, plaintext, &public_key)?);
         }
     }
     Ok(project_key)
@@ -607,7 +675,7 @@ mod tests {
             created.to_string()
         );
         for name in ["alice", "bob"] {
-            let identity = unlock(&project_dir, 1, &personal_key(name)).unwrap();
+            let identity = unlock(&project_dir, 1, &mut personal_key(name)).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
         }
         let recipients = fs::read_to_string(epoch_dir(&project_dir, 1).join("bob.recipients"));
@@ -624,8 +692,15 @@ mod tests {
         ]);
         let created = create_epoch(&project_dir, 1, &maintainers).unwrap();
         let lines = envelope::encrypt(b"assert!(true);\n", &created, 1, None).unwrap();
-        for name in ["alice", "carol", "dave"] {
-            let identity = unlock(&project_dir, 1, &personal_key(name)).unwrap();
+        let dave_pem = key_path("dave").with_extension("pem");
+        for path in [
+            key_path("alice"),
+            key_path("carol"),
+            key_path("dave"),
+            dave_pem,
+        ] {
+            let mut key = read_personal_key(&path).unwrap();
+            let identity = unlock(&project_dir, 1, &mut key).unwrap();
             assert_eq!(identity.to_public().to_string(), created.to_string());
             let body = envelope::decrypt(&lines.join("\n"), &identity).unwrap();
             assert_eq!(body, "assert!(true);\n");
@@ -639,7 +714,7 @@ mod tests {
         let unknown = project_dir.join("unknown.key");
         let identity = x25519::Identity::generate();
         fs::write(&unknown, identity.to_string().expose_secret()).unwrap();
-        let error = unlock(&project_dir, 1, &read_personal_key(&unknown).unwrap())
+        let error = unlock(&project_dir, 1, &mut read_personal_key(&unknown).unwrap())
             .err()
             .unwrap();
         assert_eq!(
@@ -670,7 +745,21 @@ mod tests {
     }
 
     fn erin_key(typed: &str) -> Result<PersonalKey> {
-        read_personal_key_with(&key_path("erin"), || read_passphrase(typed.as_bytes()))
+        let typed = typed.to_string();
+        read_personal_key_with(
+            &key_path("erin"),
+            move || read_passphrase(typed.as_bytes()),
+            false,
+        )
+    }
+
+    fn erin_key_without_passphrase() -> PersonalKey {
+        read_personal_key_with(
+            &key_path("erin"),
+            || panic!("the passphrase was read"),
+            false,
+        )
+        .unwrap()
     }
 
     fn create_erin(project_dir: &Path, epoch: u32) -> x25519::Recipient {
@@ -682,7 +771,7 @@ mod tests {
     fn passphrase_key_unlocks_the_project_key() {
         let project_dir = temp_project("passphrase");
         let created = create_erin(&project_dir, 1);
-        let identity = unlock(&project_dir, 1, &erin_key("erin\n").unwrap()).unwrap();
+        let identity = unlock(&project_dir, 1, &mut erin_key("erin\n").unwrap()).unwrap();
         assert_eq!(identity.to_public().to_string(), created.to_string());
     }
 
@@ -706,7 +795,7 @@ mod tests {
 
     #[test]
     fn ssh_key_file_gives_the_public_key_without_the_comment() {
-        let erin = read_personal_key_with(&key_path("erin"), || Ok("erin".into())).unwrap();
+        let erin = erin_key_without_passphrase();
         let dave_pem = read_personal_key(&key_path("dave").with_extension("pem")).unwrap();
         for (key, name) in [
             (&erin, "erin"),
@@ -727,7 +816,11 @@ mod tests {
 
     #[test]
     fn wrong_passphrase_gives_an_error() {
-        let error = erin_key("wrong\n").err().unwrap();
+        let project_dir = temp_project("wrong-passphrase");
+        create_erin(&project_dir, 1);
+        let error = unlock(&project_dir, 1, &mut erin_key("wrong\n").unwrap())
+            .err()
+            .unwrap();
         assert_eq!(
             error.to_string(),
             format!(
@@ -735,6 +828,69 @@ mod tests {
                 key_path("erin").display()
             )
         );
+    }
+
+    #[test]
+    fn ssh_key_that_does_not_match_does_not_ask_for_the_passphrase() {
+        let project_dir = temp_project("erin-no-match");
+        create_alice_and_bob(&project_dir);
+        let error = unlock(&project_dir, 1, &mut erin_key_without_passphrase())
+            .err()
+            .unwrap();
+        let public_key = ssh_public_key_of("erin");
+        let without_comment = public_key.rsplit_once(' ').unwrap().0;
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("\n  {without_comment}\n")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn silent_key_gives_an_error_for_a_passphrase() {
+        let project_dir = temp_project("erin-silent");
+        create_erin(&project_dir, 1);
+        let mut key = read_silent_personal_key(&key_path("erin")).unwrap();
+        let error = unlock(&project_dir, 1, &mut key).err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            format!("key file {} has a passphrase", key_path("erin").display())
+        );
+        assert!(key.told.is_empty());
+    }
+
+    #[test]
+    fn file_with_two_keys_unlocks_the_epochs_of_two_maintainers() {
+        let project_dir = temp_project("two-keys-two-epochs");
+        let mut created = Vec::new();
+        for (epoch, name) in [(1, "bob"), (2, "alice")] {
+            let maintainers = BTreeMap::from([(name.to_string(), vec![public_key_of(name)])]);
+            created.push(create_epoch(&project_dir, epoch, &maintainers).unwrap());
+        }
+        let path = project_dir.join("identity");
+        let alice = fs::read_to_string(key_path("alice")).unwrap();
+        let bob = fs::read_to_string(key_path("bob")).unwrap();
+        fs::write(&path, alice + "\n" + &bob).unwrap();
+        let mut key = read_personal_key(&path).unwrap();
+        for (epoch, created) in [1, 2].into_iter().zip(created) {
+            let identity = unlock(&project_dir, epoch, &mut key).unwrap();
+            assert_eq!(identity.to_public().to_string(), created.to_string());
+        }
+        assert_eq!(key.told, BTreeSet::from(["alice".into(), "bob".into()]));
+    }
+
+    #[test]
+    fn first_maintainer_in_alphabetical_order_matches() {
+        let project_dir = temp_project("two-names");
+        let maintainers = BTreeMap::from([
+            ("carol".to_string(), vec![public_key_of("alice")]),
+            ("bob".to_string(), vec![public_key_of("alice")]),
+        ]);
+        create_epoch(&project_dir, 1, &maintainers).unwrap();
+        let mut key = personal_key("alice");
+        unlock(&project_dir, 1, &mut key).unwrap();
+        assert_eq!(key.told, BTreeSet::from(["bob".into()]));
     }
 
     #[test]
@@ -764,7 +920,7 @@ mod tests {
             1,
             None,
         );
-        let identity = unlock(&project_dir, 1, &personal_key("alice")).unwrap();
+        let identity = unlock(&project_dir, 1, &mut personal_key("alice")).unwrap();
         let body = envelope::decrypt(&lines.unwrap().join("\n"), &identity).unwrap();
         assert_eq!(body, "assert!(true);\n");
     }
