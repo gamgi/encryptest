@@ -158,7 +158,8 @@ The file ends with a newline.
 A file is an encrypted data file only if these conditions are true:
 
 - The first line is a marker with a known format version.
-- Each other line contains only base64 characters, and it has a maximum of 64 characters.
+- The file has one or more other lines.
+- Each other line contains only base64 characters, and it has 1 to 64 characters.
 
 `encr status` gives the number of encrypted data files and the number of plain data files.
 `encr status --check` stops with an error if a file in `[data-files]` is not encrypted.

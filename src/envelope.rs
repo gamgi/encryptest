@@ -87,12 +87,13 @@ pub fn is_encrypted_data(content: &[u8]) -> bool {
     else {
         return false;
     };
-    let mut lines = text.split('\n');
-    let marker = lines.next().unwrap_or_default();
+    let Some((marker, payload)) = text.split_once('\n') else {
+        return false;
+    };
     is_marker(marker)
         && epoch(marker).is_ok()
-        && lines.all(|line| {
-            line.len() <= PAYLOAD_LINE_LENGTH
+        && payload.split('\n').all(|line| {
+            (1..=PAYLOAD_LINE_LENGTH).contains(&line.len())
                 && line
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
@@ -218,6 +219,8 @@ mod tests {
             &indented_marker,
             &unknown_format,
             "encryptest 1e1 - see README.md\nThe marker of a test.\n",
+            "encryptest 1e1 - see README.md\n",
+            &file.replacen('\n', "\n\n", 1),
         ] {
             assert!(!is_encrypted_data(content.as_bytes()), "{content}");
         }
