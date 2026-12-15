@@ -120,10 +120,7 @@ Tests are decrypted in-memory and process interruptions (SIGKILL) should not lea
 In `encr ci`, test output (stdout, stderr) is replaced the same way as in trusted mode.
 The sandbox has no network access, so the tests can only use dependencies that are already on the computer (eg. run `cargo fetch` first).
 
-Hardened mode needs Linux and bubblewrap 0.10 or later:
-* On Ubuntu 26.04 or later, run `sudo apt-get install bubblewrap`.
-* On Ubuntu 24.04, the package is bubblewrap 0.9.
-  Build bubblewrap 0.10 or later from source, and allow unprivileged user namespaces with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+Hardened mode needs Linux and bubblewrap 0.10 or later.
 
 Security settings (mode, output mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
 This way, a pull request can't weaken them.
