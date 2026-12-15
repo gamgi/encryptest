@@ -242,7 +242,7 @@ Development and tests:
 - On Linux, the sandbox tests fail if the sandbox is not available.
   They do not skip.
 - The Linux CI of this repository is the last check.
-  The CI workflow installs bubblewrap and allows unprivileged user namespaces.
+  The CI workflow uses the runner `ubuntu-26.04`, and installs the bubblewrap package of Ubuntu.
 
 Exit criteria:
 

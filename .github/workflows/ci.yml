@@ -6,23 +6,13 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build libcap-dev pkg-config
-      - working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSLO https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz
-          echo "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d  bubblewrap-0.13.1.tar.xz" | sha256sum -c
-          tar -xJf bubblewrap-0.13.1.tar.xz
-          meson setup -Dtests=false -Dman=disabled -Dselinux=disabled bwrap-build bubblewrap-0.13.1
-          ninja -C bwrap-build
-          sudo ninja -C bwrap-build install
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y bubblewrap
       - run: |
           bwrap --version
-          ulimit -n
           bwrap --unshare-all --ro-bind / / true
           bwrap --unshare-all --ro-bind / / --overlay-src "$HOME" --tmp-overlay "$HOME" true
       - uses: actions/checkout@v7

@@ -18,8 +18,7 @@ use crate::paths;
 const MIN_VERSION: (u32, u32) = (0, 10);
 /// Bubblewrap stops with an error if it gets more arguments.
 const MAX_ARGS: usize = 9000;
-const INSTALL: &str =
-    "install bubblewrap 0.10 or later from source (Ubuntu 24.04 packages only bubblewrap 0.9)";
+const INSTALL: &str = "on Ubuntu 26.04 or later, run `sudo apt-get install bubblewrap`; on older systems, build bubblewrap 0.10 or later from source";
 
 /// Stops with an error if bubblewrap is not in the `PATH`, is too old, or cannot make the namespaces.
 pub fn check_available() -> Result<()> {

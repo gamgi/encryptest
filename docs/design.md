@@ -386,8 +386,9 @@ In hardened mode, encryptest runs the test command in a sandbox of bubblewrap (`
 Bubblewrap 0.10 or later must be in the `PATH`.
 The overlays of the project directory and of the home directory need the options `--overlay-src` and `--tmp-overlay`.
 These options are available in bubblewrap 0.10 and later.
+Ubuntu 26.04 has a package for bubblewrap 0.11.
 Ubuntu 24.04 has a package only for bubblewrap 0.9.
-Thus, on Ubuntu 24.04, you must build bubblewrap from source.
+Thus, on Ubuntu 24.04, you must build bubblewrap 0.10 or later from source.
 Encryptest does not use `sudo`.
 
 The sandbox has these properties:
@@ -423,7 +424,7 @@ Bubblewrap reads the memfd from its current offset.
 Thus, encryptest sets the offset to 0 after it writes the plaintext.
 The memfds stay open until bubblewrap starts.
 On Ubuntu 24.04, the default soft limit of open files is 1024, and the hard limit is 524288.
-On the GitHub runner `ubuntu-24.04`, the soft limit and the hard limit are 65536.
+On the GitHub runners `ubuntu-24.04` and `ubuntu-26.04`, the soft limit and the hard limit are 65536.
 With the soft limit of 1024, a process can make only approximately 1020 memfds.
 Thus, before encryptest makes the memfds, it sets the soft limit to the hard limit.
 If it cannot make a memfd because of the limit, it stops with an error that gives the number of files and the limit.
@@ -444,7 +445,9 @@ Thus, plaintext can be in the swap space.
 - The operating system is not Linux.
 - Bubblewrap is not in the `PATH`, or its version is older than 0.10.
 - Bubblewrap cannot make the namespaces.
-  For example, on Ubuntu 24.04, AppArmor prevents unprivileged user namespaces by default.
+  For example, on Ubuntu 24.04 and 26.04, AppArmor prevents unprivileged user namespaces by default (`kernel.apparmor_restrict_unprivileged_userns = 1`).
+  On the GitHub runner `ubuntu-26.04`, the bubblewrap package can make the namespaces with this default.
+  A bubblewrap that you build from source, for example in `/usr/local/bin` on Ubuntu 24.04, cannot make them with this default.
   In a container, bubblewrap usually cannot make the namespaces.
 
 The error tells you what to do, for example `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
@@ -550,16 +553,17 @@ The CI job that has `ENCRYPTEST_KEY` must obey these rules:
 - Use `encr ci --trusted` only for trusted commits.
   A trusted commit comes from a person with write access to the repository, or a maintainer examined it.
   For the other commits, use `encr ci --hardened`.
-- For hardened mode, use the runner `ubuntu-24.04` or later.
-  Before the checkout, install bubblewrap and allow unprivileged user namespaces.
-  The bubblewrap package of `ubuntu-24.04` is 0.9.0, and hardened mode needs 0.10 or later.
-  Thus, build bubblewrap from a pinned release, and examine its SHA-256 checksum.
-  The workflow `.github/workflows/ci.yml` of this repository shows how to do this.
-  The runner needs this step:
+- For hardened mode, use the runner `ubuntu-26.04` or later.
+  Before the checkout, install the bubblewrap package:
 
   ```yaml
-  - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+  - run: |
+      sudo apt-get update
+      sudo apt-get install -y bubblewrap
   ```
+
+  The runner does not need a change to `kernel.apparmor_restrict_unprivileged_userns` (see "Sandbox").
+  The workflow `.github/workflows/ci.yml` of this repository shows how to do this.
 
 - In `actions/checkout`, set `persist-credentials: false`.
   Without this setting, `.git/config` contains a token, and the test command can read it.

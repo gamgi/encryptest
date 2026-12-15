@@ -193,7 +193,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Files: `docs/design.md`, `CHANGELOG.md`.
   In "Limitations", remove "Hardened mode is not available".
   Write that `--network`, `--setup` and a sandbox backend are not available, and that hardened mode always has no network access.
-  Make "CI" agree with the result of task 2 and with the tool.
+  Make "CI" agree with the CI of this repository and with the tool.
   Make "Sandbox" agree with the tool, also with the results of task 3 and task 8.
   Add an entry to `CHANGELOG.md` for hardened mode.
   Check: `docs/design.md` agrees with the tool.
@@ -211,12 +211,12 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   The worker never changes, applies or drops a git stash.
   Change the sample to a `pull_request_target` workflow with `encr ci --hardened`.
   The sample obeys each rule in "CI" in `docs/design.md`.
-  For example, it installs a pinned `encr` and bubblewrap before the checkout, it pins each action to a commit SHA, it uses `persist-credentials: false` in `actions/checkout`, and it does not use caches.
+  For example, it uses the runner `ubuntu-26.04`, it installs a pinned `encr` and the bubblewrap package before the checkout, it pins each action to a commit SHA, it uses `persist-credentials: false` in `actions/checkout`, and it does not use caches.
   The sample checks out the commit of the pull request, because `pull_request_target` checks out the base branch by default.
   Check: each rule in "CI" in `docs/design.md` applies to the sample.
 - [ ] Task 13: End checks.
   Files: `docs/TODO.md`.
-  The Linux CI of this repository passes all the tests, also the sandbox tests.
+  The Linux CI of this repository passes all the tests on the runner `ubuntu-26.04`, also the sandbox tests.
   Exit criterion "CI usage in `README.md`": the user copies the sample workflow of `README.md` to a sample repository, for example [gamgi/encryptest-example](https://github.com/gamgi/encryptest-example), and runs it on a pull request.
   The user does this check.
   If hardened mode is not released yet, the workflow can install `encr` from a pinned commit of this repository with `cargo install --git <url> --rev <commit> --locked`.
