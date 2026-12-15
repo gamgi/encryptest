@@ -151,7 +151,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   A test command that reads the files on disk during the run finds only ciphertext.
   After the run, `git status` shows no changes, and the run directory does not exist.
   A test with `HOME` set to a parent directory of the project directory passes.
-- [ ] Task 7: Malicious code under test cannot send the plaintext or the key out of the sandbox.
+- [x] Task 7: Malicious code under test cannot send the plaintext or the key out of the sandbox.
   Files: `tests/hardened.rs`, and `src/sandbox.rs` if a test fails.
   Runs on: Linux only.
   Exit criterion "Output, disk and network": the test command tries to send the plaintext of a test body out.
