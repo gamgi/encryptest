@@ -206,26 +206,58 @@ Exit criteria:
 - If no key in the file matches, `encr decrypt` stops with an error that gives the public keys of the file.
 - An SSH key with a passphrase that does not match a maintainer gives this error, and the command does not ask for the passphrase.
 
-## Increment 7: Hardened mode
+## Increment 7: Basic hardened mode
 
 Goal: A project can run untrusted pull requests with `encr ci --hardened`.
 
 Scope:
 
 - In-memory decryption, also of the data files.
-- A sandbox on Linux with no network access by default, and `--network allow`.
+- A sandbox for the test command on Linux.
+  Linux is first.
+  Other sandbox backends, for example docker, come later.
+- The sandbox does not block network access yet.
 - An error if the sandbox is not available.
+- The guards let `encr ci --hardened` run with `pull_request_target`.
+- A sample `pull_request_target` workflow in `README.md`.
+- "Limitations" in `docs/design.md`, the text about hardened mode in `README.md` and "Feature completeness" in `README.md` agree with the tool.
+
+Out of scope:
+
+- No network access by default, and the limit on the data that the test counts can send to the log.
+  These items are in increment 8.
+
+Exit criteria:
+
+- A test with malicious code under test cannot write the plaintext to the output of `encr ci --hardened` or to the disk outside the sandbox.
+- During and after `encr ci --hardened`, no plaintext test file and no plaintext data file is on the disk.
+  This is also true after a SIGKILL.
+- If the sandbox is not available, `encr ci --hardened` stops with an error.
+- With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened` runs the tests, and `encr ci --trusted` stops with an error.
+- `README.md` contains a sample `pull_request_target` workflow that runs `encr ci --hardened`.
+  The workflow obeys the rules in "CI" in `docs/design.md`.
+
+## Increment 8: Improved hardened mode
+
+Goal: Malicious code under test cannot send the plaintext through the network or through the test counts.
+
+Scope:
+
+- The sandbox blocks network access by default.
+  `--network allow` gives network access to the test command.
 - A limit on the data that the test counts can send to the log.
 
 Exit criteria:
 
-- A test with malicious code under test cannot write the plaintext to the output, to the disk outside the sandbox or to the network.
-- The `pull_request_target` workflow in `README.md` works in a sample repository.
+- Without `--network allow`, the test command has no network access.
+- With `--network allow`, the test command has network access.
+- The test counts in the output of `encr ci --hardened` cannot send more data than the limit.
 
 ## Later
 
 These items do not have an increment yet.
 
+- User-defined sandbox backends, for example firecracker and docker.
 - A git merge driver for encrypted tests and encrypted data files.
   Git calls `encr`, and encryptest does not use git to find files.
 - Encryption of the names of the data files (`"name"` in `data-files.parts`).
