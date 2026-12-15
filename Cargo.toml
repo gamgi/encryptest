@@ -1,6 +1,6 @@
 [package]
 name = "encryptest"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 description = "Encrypt the tests of a software project to obstruct code laundering"
 license = "MIT OR Apache-2.0"
