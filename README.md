@@ -112,7 +112,7 @@ Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encr
 
 ### Hardened mode
 
-Hardened `encr run --hardened` protects against malicious code exposing encrypted tests.
+Hardened mode (`--hardened`) protects against malicious code exposing encrypted tests.
 Intended for running untrusted contributions locally and in a CI with public logs.
 
 In this mode, tests are run within a [bubblewrap](https://github.com/containers/bubblewrap) sandbox (see [Sandbox](docs/design.md#sandbox)).
