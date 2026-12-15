@@ -220,7 +220,7 @@ Scope:
   Keep the start of the sandbox in one function, so that it is easy to add a different backend later.
 - The sandbox has no network access.
   There is no option for network access in this increment.
-- The sandbox cannot connect to the Unix sockets of the host, for example the socket of docker.
+- The sandbox cannot connect to the Unix sockets of the host in `/tmp`, `/run` and `/var/run`, for example the socket of docker, and to the abstract Unix sockets of the host.
 - In-memory decryption of the tests and the data files.
   In hardened mode, encryptest does not change the files on disk.
 - An error if the operating system is not Linux, and an error if the sandbox is not available.
@@ -248,7 +248,7 @@ Exit criteria:
 
 - Malicious code under test cannot write the plaintext to the output, to the disk or to the network.
 - Malicious code under test cannot read `ENCRYPTEST_KEY`, for example in `/proc/<pid>/environ` of `encr` or of its parent process.
-- Malicious code under test cannot connect to a Unix socket of the host.
+- Malicious code under test cannot connect to a Unix socket of the host in `/tmp`, `/run` or `/var/run`, or to an abstract Unix socket of the host.
 - After a SIGKILL of `encr`, no process of the sandbox continues to run, the file system contains no plaintext, and `git status` shows no changes.
 - On macOS, `encr ci --hardened` stops with an error.
 - With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened` runs the tests, and `encr ci --trusted` stops with an error.

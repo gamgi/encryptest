@@ -391,10 +391,13 @@ The sandbox has these properties:
 - It has its own user, mount, PID, network, IPC, UTS and cgroup namespaces.
   Thus, the test command cannot see the processes outside the sandbox, for example `encr` and the shell that started it.
 - With `--network none`, the sandbox has only a loopback interface.
+  The network namespace also prevents a connection to an abstract Unix socket of the host.
 - The root file system is read-only.
   Thus, the test command can use the tools and the package caches of the computer, for example `~/.cargo/registry`.
 - `/tmp`, `/run` and `/var/run` are empty file systems in memory (tmpfs).
-  Thus, the test command cannot connect to the Unix sockets of the host, for example the socket of docker.
+  Thus, the test command cannot connect to the Unix sockets of the host in these directories, for example the socket of docker.
+  A read-only mount does not prevent a connection to a Unix socket.
+  Thus, the test command can connect to a Unix socket of the host in a different directory.
 - The project directory and the home directory have an overlay in memory.
   The test command can write files there, but the files stay in memory.
 - The sandbox has its own `/proc` and `/dev`.
