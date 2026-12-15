@@ -8,9 +8,10 @@ The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
-- Hardened mode is not available.
-  `encr run` and `encr ci` have the mode option `--trusted`, but not `--hardened`, `--network`, `--setup` or a sandbox backend.
-  `encr ci` stops with an error if you do not give `--trusted`.
+- `encr run` and `encr ci` have the mode options `--hardened` and `--trusted`, but not `--network`, `--setup` or a sandbox backend.
+  Hardened mode always has no network access.
+  The only sandbox is bubblewrap.
+  `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds the files in `test-files.include` and `test-files.extend-include`.
@@ -371,13 +372,14 @@ The mode flag sets the sandbox:
   To give network access to the tests, use `--network allow`.
 - `--trusted` runs the tests without a sandbox.
 
-The two commands accept the same options, and the options have the same function.
+The two commands accept the same mode options, and these options have the same function.
 `encr run` uses `--trusted` by default.
 `encr ci` has no default mode.
 You must give `--hardened` or `--trusted`.
 
 Hardened mode is available only on Linux.
 If the sandbox is not available, `--hardened` stops with an error.
+Encryptest does this check before it reads a key.
 Encryptest does not run the tests without the sandbox.
 
 ### Sandbox
@@ -401,15 +403,19 @@ The sandbox has these properties:
   Thus, the test command can use the tools and the package caches of the computer, for example `~/.cargo/registry`.
 - `/tmp`, `/run` and `/var/run` are empty file systems in memory (tmpfs).
   Thus, the test command cannot connect to the Unix sockets of the host in these directories, for example the socket of docker.
-  A read-only mount does not prevent a connection to a Unix socket.
-  Thus, the test command can connect to a Unix socket of the host in a different directory.
 - The project directory and the home directory have an overlay in memory.
   The test command can write files there, but the files stay in memory.
+- The test command cannot connect to a Unix socket of the host in the project directory or in the home directory.
+  The overlay shows the socket file, but `connect` fails with `ECONNREFUSED`.
+  The kernel finds a bound socket by its inode, and the inode in the overlay is not the inode of the host.
+- A read-only mount does not prevent a connection to a Unix socket.
+  Thus, the test command can possibly connect to a Unix socket of the host in a different directory.
+  The tests do not examine this case.
 - The sandbox has its own `/proc` and `/dev`.
 - The test command has a new session.
   Thus, it cannot send input to the terminal.
 - The environment of the test command does not contain the variables that start with `ENCRYPTEST_`.
-- When `encr` stops, also on SIGKILL, all the processes of the sandbox stop.
+- When `encr` stops, also on SIGKILL, all the processes of the sandbox stop (`--die-with-parent`).
 
 In hardened mode, encryptest does not change the files on disk.
 It decrypts each test file and each data file into memory (memfd).
@@ -418,6 +424,7 @@ When the sandbox stops, the kernel deletes the overlay and the plaintext.
 Thus, after a SIGKILL, the file system contains no plaintext, and there is nothing to restore.
 Hardened mode does not use the backup directory and the lock file (see "Restoration").
 The changes that the test command makes, for example to a snapshot, stay in the overlay, and they are deleted with it.
+`encr run --hardened` does not give the names of the files that changed during the run.
 
 Encryptest gives each memfd to bubblewrap with `--file <fd> <path>`.
 Bubblewrap reads the memfd from its current offset.
@@ -564,6 +571,8 @@ The CI job that has `ENCRYPTEST_KEY` must obey these rules:
 
   The runner does not need a change to `kernel.apparmor_restrict_unprivileged_userns` (see "Sandbox").
   The workflow `.github/workflows/ci.yml` of this repository shows how to do this.
+  This workflow does not have `ENCRYPTEST_KEY`.
+  Thus, it does not obey all the rules in this list.
 
 - In `actions/checkout`, set `persist-credentials: false`.
   Without this setting, `.git/config` contains a token, and the test command can read it.

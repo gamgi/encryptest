@@ -189,7 +189,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Within a few seconds, no process in `/proc/*/cmdline` has the unique duration.
   No file in the project directory and in the temporary directory of the test contains the plaintext.
   `git status` shows no changes, and the next `encr status` restores no files.
-- [ ] Task 10: Update `docs/design.md` and `CHANGELOG.md`.
+- [x] Task 10: Update `docs/design.md` and `CHANGELOG.md`.
   Files: `docs/design.md`, `CHANGELOG.md`.
   In "Limitations", remove "Hardened mode is not available".
   Write that `--network`, `--setup` and a sandbox backend are not available, and that hardened mode always has no network access.

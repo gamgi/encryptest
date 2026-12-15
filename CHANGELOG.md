@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Hardened mode: `encr run --hardened` and `encr ci --hardened` run the test command in a bubblewrap sandbox.
+  Hardened mode needs Linux and bubblewrap 0.10 or later.
+  The tests and the data files are decrypted in memory, and the files on disk do not change.
+  The sandbox has no network access.
+- `encr ci --hardened` can run in a `pull_request_target` workflow.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added
