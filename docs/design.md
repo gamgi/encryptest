@@ -383,7 +383,11 @@ Encryptest does not run the tests without the sandbox.
 ### Sandbox
 
 In hardened mode, encryptest runs the test command in a sandbox of bubblewrap (`bwrap`).
-Bubblewrap 0.8 or later must be in the `PATH`.
+Bubblewrap 0.10 or later must be in the `PATH`.
+The overlays of the project directory and of the home directory need the options `--overlay-src` and `--tmp-overlay`.
+These options are available in bubblewrap 0.10 and later.
+Ubuntu 24.04 has a package only for bubblewrap 0.9.
+Thus, on Ubuntu 24.04, you must build bubblewrap from source.
 Encryptest does not use `sudo`.
 
 The sandbox has these properties:
@@ -419,7 +423,7 @@ Bubblewrap reads the memfd from its current offset.
 Thus, encryptest sets the offset to 0 after it writes the plaintext.
 The memfds stay open until bubblewrap starts.
 On Ubuntu 24.04, the default soft limit of open files is 1024, and the hard limit is 524288.
-On the GitHub runner, the limits are not known yet.
+On the GitHub runner `ubuntu-24.04`, the soft limit and the hard limit are 65536.
 With the soft limit of 1024, a process can make only approximately 1020 memfds.
 Thus, before encryptest makes the memfds, it sets the soft limit to the hard limit.
 If it cannot make a memfd because of the limit, it stops with an error that gives the number of files and the limit.
@@ -438,7 +442,7 @@ Thus, plaintext can be in the swap space.
 `--hardened` stops with an error in these conditions:
 
 - The operating system is not Linux.
-- Bubblewrap is not in the `PATH`, or its version is older than 0.8.
+- Bubblewrap is not in the `PATH`, or its version is older than 0.10.
 - Bubblewrap cannot make the namespaces.
   For example, on Ubuntu 24.04, AppArmor prevents unprivileged user namespaces by default.
   In a container, bubblewrap usually cannot make the namespaces.

@@ -122,13 +122,13 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Put the overlay of the home directory before the overlay of the project directory, because the project directory is usually in the home directory, also on the GitHub runner.
   The environment of the test command does not contain the variables that start with `ENCRYPTEST_`.
   Add a function that checks that the sandbox is available, before encr decrypts the files.
-  It stops with an error if `bwrap` is not in the `PATH`, if the version is older than 0.8, or if `bwrap --unshare-all --ro-bind / / true` fails.
+  It stops with an error if `bwrap` is not in the `PATH`, if the version is older than 0.10, or if `bwrap --unshare-all --ro-bind / / true` fails.
   Each error tells the user what to do, for example `sudo apt-get install bubblewrap` or `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
   `--die-with-parent` uses the parent death signal of the thread that starts bubblewrap.
   Thus, start bubblewrap from a thread that continues until the end of the run, for example the main thread.
   Add `sandbox.rs` to "Structure" in `docs/patterns.md`.
   Check: Linux unit tests in `src/sandbox.rs`.
-  The version check accepts `bubblewrap 0.8.0` and `bubblewrap 0.9.0`, and refuses `bubblewrap 0.7.0`.
+  The version check accepts `bubblewrap 0.10.0` and `bubblewrap 0.11.0`, and refuses `bubblewrap 0.9.0`.
   A decrypted file is in the sandbox at its path, and the file on disk keeps its old content.
   A file that the test command writes in the project directory or in the home directory is not on disk after the run.
   The test command does not get a variable that starts with `ENCRYPTEST_`.
@@ -200,7 +200,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
 - [ ] Task 11: Write the hardened mode text and "Feature completeness" in `README.md`.
   Files: `README.md`.
   Remove "Hardened mode is not available yet", and "(planned)" in "Hardened mode".
-  Tell the user that hardened mode needs Linux and bubblewrap 0.8 or later, and has no network access.
+  Tell the user that hardened mode needs Linux and bubblewrap 0.10 or later, and has no network access.
   In "Feature completeness", mark "In-memory decryption", "Sandboxing" and "Capability dropping (network)".
   Do not mark a feature that is only partly complete.
   Check: `README.md` agrees with the tool and with `docs/design.md`.

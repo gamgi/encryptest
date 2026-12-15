@@ -215,7 +215,7 @@ Scope:
 - The option `--hardened` for `encr run` and `encr ci`.
   Hardened mode runs the test command in a sandbox.
   See "Sandbox" in `docs/design.md`.
-- The sandbox uses bubblewrap (`bwrap`) 0.8 or later on Linux.
+- The sandbox uses bubblewrap (`bwrap`) 0.10 or later on Linux.
   There is no option for the sandbox backend, because there is only one backend.
   Keep the start of the sandbox in one function, so that it is easy to add a different backend later.
 - The sandbox has no network access.
