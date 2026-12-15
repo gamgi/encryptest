@@ -99,7 +99,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   If the arguments are too long, task 5 gives the arguments to bubblewrap with `--args <fd>`.
   Write the answer and the decision in "Sandbox" in `docs/design.md`, and remove the question from "Open questions".
   Check: the report gives the limits, the result of the program and the decision.
-- [ ] Task 4: Decrypt the tests and the data files in memory.
+- [x] Task 4: Decrypt the tests and the data files in memory.
   Files: `src/run.rs`.
   Runs on: macOS and Linux.
   Add a function that finds the files as `with_changed_files` does, and decrypts each file with `crypt::decrypt_file`.

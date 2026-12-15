@@ -218,7 +218,7 @@ fn with_changed_files<T>(
     .and_then(|decrypted| {
         let result = f(decrypted.tests, decrypted.data_files);
         if show_files {
-            show_changed_files(&decrypted.written);
+            show_changed_files(&decrypted.files);
         }
         result
     });
@@ -292,14 +292,31 @@ fn show_changed_files(written: &[(PathBuf, String)]) {
     }
 }
 
-#[derive(Default)]
-struct Decrypted {
+/// The number of decrypted tests and data files, and one item for each decrypted file.
+struct Decrypted<T> {
     tests: usize,
     data_files: usize,
-    /// The path and the hash of the content that encr wrote.
-    written: Vec<(PathBuf, String)>,
+    files: Vec<T>,
 }
 
+/// Decrypts the tests and the data files in memory, and does not change the files on disk.
+#[cfg_attr(not(test), allow(dead_code))]
+fn decrypt_in_memory(
+    project_dir: &Path,
+    test_files: &Files,
+    data_files: &DataFiles,
+    mut change: impl FnMut(&Path, Kind, &[u8]) -> Result<Option<Changed>>,
+) -> Result<Decrypted<(PathBuf, Vec<u8>)>> {
+    decrypt_files(
+        project_dir,
+        test_files,
+        data_files,
+        &mut change,
+        |path, plaintext, _| Ok((path.strip_prefix(project_dir)?.to_path_buf(), plaintext)),
+    )
+}
+
+/// Writes each decrypted file and keeps a backup, and gives the path and the hash of each written file.
 fn change_files(
     project_dir: &Path,
     test_files: &Files,
@@ -307,8 +324,43 @@ fn change_files(
     backup_dir: &Path,
     show_files: bool,
     change: &mut impl FnMut(&Path, Kind, &[u8]) -> Result<Option<Changed>>,
-) -> Result<Decrypted> {
-    let mut decrypted = Decrypted::default();
+) -> Result<Decrypted<(PathBuf, String)>> {
+    decrypt_files(
+        project_dir,
+        test_files,
+        data_files,
+        change,
+        |path, changed, message| {
+            let backup = backup_dir.join(path.strip_prefix(project_dir)?);
+            let partial = backup_dir.join(PARTIAL_FILE);
+            fs::create_dir_all(backup.parent().unwrap())?;
+            // A restore after SIGKILL must not write an incomplete copy over the file.
+            fs::copy(path, &partial)
+                .and_then(|_| fs::rename(&partial, &backup))
+                .with_context(|| format!("cannot save {}", path.display()))?;
+            fs::write(path, &changed)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+            if show_files {
+                eprintln!("decrypted {message}");
+            }
+            Ok((path.to_path_buf(), crypt::hash(&changed)))
+        },
+    )
+}
+
+/// Calls `keep` with the path, the decrypted content and a message for each file that `change` decrypts.
+fn decrypt_files<T>(
+    project_dir: &Path,
+    test_files: &Files,
+    data_files: &DataFiles,
+    change: &mut impl FnMut(&Path, Kind, &[u8]) -> Result<Option<Changed>>,
+    mut keep: impl FnMut(&Path, Vec<u8>, String) -> Result<T>,
+) -> Result<Decrypted<T>> {
+    let mut decrypted = Decrypted {
+        tests: 0,
+        data_files: 0,
+        files: Vec::new(),
+    };
     let all = [project_dir.to_path_buf()];
     for (path, kind) in files::find(project_dir, &all, test_files, data_files)? {
         let content = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
@@ -327,19 +379,7 @@ fn change_files(
                 }
                 _ => continue,
             };
-        let relative = path.strip_prefix(project_dir)?;
-        let backup = backup_dir.join(relative);
-        let partial = backup_dir.join(PARTIAL_FILE);
-        fs::create_dir_all(backup.parent().unwrap())?;
-        // A restore after SIGKILL must not write an incomplete copy over the file.
-        fs::copy(&path, &partial)
-            .and_then(|_| fs::rename(&partial, &backup))
-            .with_context(|| format!("cannot save {}", path.display()))?;
-        fs::write(&path, &changed).with_context(|| format!("cannot write {}", path.display()))?;
-        decrypted.written.push((path, crypt::hash(&changed)));
-        if show_files {
-            eprintln!("decrypted {message}");
-        }
+        decrypted.files.push(keep(&path, changed, message)?);
     }
     Ok(decrypted)
 }
@@ -419,6 +459,37 @@ mod tests {
             "secret in a.rs"
         );
         assert!(!dir.join(paths::RUN_DIR).join("backup").exists());
+    }
+
+    #[test]
+    fn decrypts_in_memory_and_does_not_change_the_disk() {
+        let dir = temp_project("in-memory", &["a.rs", "src/b.rs", "c.txt", "d.bin"]);
+        let data_files = DataFiles {
+            include: vec!["*.bin".into()],
+            ..DataFiles::default()
+        };
+        let reveal_data = |path: &Path, kind: Kind, content: &[u8]| match kind {
+            Kind::Data => Ok(Some(Changed::Data(b"plain data".to_vec()))),
+            _ => reveal(path, kind, content),
+        };
+        let decrypted =
+            decrypt_in_memory(&dir, &Files::default(), &data_files, reveal_data).unwrap();
+        assert_eq!((decrypted.tests, decrypted.data_files), (2, 1));
+        assert_eq!(
+            decrypted.files,
+            [
+                (PathBuf::from("a.rs"), b"plain in a.rs".to_vec()),
+                (PathBuf::from("d.bin"), b"plain data".to_vec()),
+                (PathBuf::from("src/b.rs"), b"plain in src/b.rs".to_vec()),
+            ]
+        );
+        for file in ["a.rs", "src/b.rs", "c.txt", "d.bin"] {
+            assert_eq!(
+                fs::read_to_string(dir.join(file)).unwrap(),
+                format!("secret in {file}")
+            );
+        }
+        assert!(!dir.join(paths::RUN_DIR).exists());
     }
 
     /// Runs `with_changed_files` in `project_dir` and checks that the backup of `a.rs` is in `expected_backup_dir`.
