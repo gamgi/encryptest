@@ -107,7 +107,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   It does not change the files on disk, and it does not use the backup directory or the lock file.
   It does not use the cache.
   Check: a unit test in `src/run.rs` gives the plaintext and the counts, and the files on disk and the run directory do not change.
-- [ ] Task 5: Start the test command in a bubblewrap sandbox.
+- [x] Task 5: Start the test command in a bubblewrap sandbox.
   Files: `src/sandbox.rs` (new), `src/main.rs`, `docs/patterns.md`.
   Runs on: Linux only.
   The module has `#[cfg(target_os = "linux")]`.
@@ -123,7 +123,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   The environment of the test command does not contain the variables that start with `ENCRYPTEST_`.
   Add a function that checks that the sandbox is available, before encr decrypts the files.
   It stops with an error if `bwrap` is not in the `PATH`, if the version is older than 0.10, or if `bwrap --unshare-all --ro-bind / / true` fails.
-  Each error tells the user what to do, for example `sudo apt-get install bubblewrap` or `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+  Each error tells the user what to do, for example to build bubblewrap 0.10 or later from source, or `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
   `--die-with-parent` uses the parent death signal of the thread that starts bubblewrap.
   Thus, start bubblewrap from a thread that continues until the end of the run, for example the main thread.
   Add `sandbox.rs` to "Structure" in `docs/patterns.md`.

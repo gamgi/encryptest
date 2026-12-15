@@ -16,6 +16,7 @@ src/
   paths.rs        # The paths that contain the name of the tool, the git directory and the run directory. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
   run.rs          # encr run and encr ci. Decrypts the tests and the data files on disk, runs the command and restores the files.
+  sandbox.rs      # Linux only. Checks that bubblewrap is available, and starts the test command in a bubblewrap sandbox with the decrypted files in memfds.
   summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
   sync.rs         # encr keys sync and encr keys rotate. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/
