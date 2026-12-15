@@ -208,56 +208,86 @@ Exit criteria:
 
 ## Increment 7: Basic hardened mode
 
-Goal: A project can run untrusted pull requests with `encr ci --hardened`.
+Goal: A project can run untrusted pull requests with `encr ci --hardened`, without network access.
 
 Scope:
 
-- In-memory decryption, also of the data files.
-- A sandbox for the test command on Linux.
-  Linux is first.
-  Other sandbox backends, for example docker, come later.
-- The sandbox does not block network access yet.
-- An error if the sandbox is not available.
-- The guards let `encr ci --hardened` run with `pull_request_target`.
-- A sample `pull_request_target` workflow in `README.md`.
-- "Limitations" in `docs/design.md`, the text about hardened mode in `README.md` and "Feature completeness" in `README.md` agree with the tool.
+- The option `--hardened` for `encr run` and `encr ci`.
+  Hardened mode runs the test command in a sandbox.
+  See "Sandbox" in `docs/design.md`.
+- The sandbox uses bubblewrap (`bwrap`) 0.8 or later on Linux.
+  There is no option for the sandbox backend, because there is only one backend.
+  Keep the start of the sandbox in one function, so that it is easy to add a different backend later.
+- The sandbox has no network access.
+  There is no option for network access in this increment.
+- The sandbox cannot connect to the Unix sockets of the host, for example the socket of docker.
+- In-memory decryption of the tests and the data files.
+  In hardened mode, encryptest does not change the files on disk.
+- An error if the operating system is not Linux, and an error if the sandbox is not available.
+  The error tells the user what to do.
+- The guard for `pull_request_target` lets `encr ci --hardened` run.
+- The output modes `aggregated` and `result` operate as in trusted mode.
+  "Output" in `docs/design.md` tells which data the summary can send to the log.
+- In `README.md`, the text about hardened mode, "Feature completeness", and CI usage for hardened mode.
+  The user restores the CI sample of `README.md` from a git stash.
+  The sample uses `persist-credentials: false` in `actions/checkout`.
+- In `docs/design.md`, "Limitations" and "CI" agree with the tool.
 
-Out of scope:
+Development and tests:
 
-- No network access by default, and the limit on the data that the test counts can send to the log.
-  These items are in increment 8.
+- Agents write the code on macOS.
+  On macOS, the sandbox tests are not compiled (`#[cfg(target_os = "linux")]`).
+  On macOS, a test checks that `--hardened` stops with an error.
+- The user and the agents test the sandbox in a Linux VM with Ubuntu 24.04.
+- On Linux, the sandbox tests fail if the sandbox is not available.
+  They do not skip.
+- The Linux CI of this repository is the last check.
+  The CI workflow installs bubblewrap and allows unprivileged user namespaces.
 
 Exit criteria:
 
-- A test with malicious code under test cannot write the plaintext to the output of `encr ci --hardened` or to the disk outside the sandbox.
-- During and after `encr ci --hardened`, no plaintext test file and no plaintext data file is on the disk.
-  This is also true after a SIGKILL.
-- If the sandbox is not available, `encr ci --hardened` stops with an error.
+- Malicious code under test cannot write the plaintext to the output, to the disk or to the network.
+- Malicious code under test cannot read `ENCRYPTEST_KEY`, for example in `/proc/<pid>/environ` of `encr` or of its parent process.
+- Malicious code under test cannot connect to a Unix socket of the host.
+- After a SIGKILL of `encr`, no process of the sandbox continues to run, the file system contains no plaintext, and `git status` shows no changes.
+- On macOS, `encr ci --hardened` stops with an error.
 - With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened` runs the tests, and `encr ci --trusted` stops with an error.
-- `README.md` contains a sample `pull_request_target` workflow that runs `encr ci --hardened`.
+- `README.md` shows CI usage for hardened mode with a `pull_request_target` workflow.
   The workflow obeys the rules in "CI" in `docs/design.md`.
+  This workflow works in a sample repository.
 
 ## Increment 8: Improved hardened mode
 
-Goal: Malicious code under test cannot send the plaintext through the network or through the test counts.
+Goal: Hardened mode gives more protection, and projects with dependencies can use it.
 
 Scope:
 
-- The sandbox blocks network access by default.
-  `--network allow` gives network access to the test command.
+- `--network allow` gives network access to the test command.
+  The default is `--network none`.
+- `--setup <cmd>` runs a setup command before decryption, for example `cargo fetch`.
+  The setup command has network access.
+  See "Setup command" in `docs/design.md`.
 - A limit on the data that the test counts can send to the log.
+- Landlock and seccomp in the sandbox.
+- A minimal root file system in the sandbox.
+  The sandbox does not show the `.git` directory of the project.
+- An error if `.git/config` contains the credentials of `actions/checkout`.
+- An allowlist of the environment variables of the test command.
 
 Exit criteria:
 
-- Without `--network allow`, the test command has no network access.
-- With `--network allow`, the test command has network access.
-- The test counts in the output of `encr ci --hardened` cannot send more data than the limit.
+- With `--setup "cargo fetch"`, `encr ci --hardened` runs the tests of a Rust project that has a dependency.
+  The test command has no network access.
+- The test command has network access only with `--network allow`.
+- A test shows the limit on the test counts.
+- If `.git/config` contains the credentials of `actions/checkout`, `encr ci --hardened` stops with an error.
 
 ## Later
 
 These items do not have an increment yet.
 
-- User-defined sandbox backends, for example firecracker and docker.
+- A limit on the output of the test command that `encr ci` keeps in memory, for example the last 1 MiB.
+- User-defined sandbox backends, for example firecracker and docker, and the option `--sandbox <backend>`.
 - A git merge driver for encrypted tests and encrypted data files.
   Git calls `encr`, and encryptest does not use git to find files.
 - Encryption of the names of the data files (`"name"` in `data-files.parts`).

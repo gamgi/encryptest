@@ -9,7 +9,7 @@ At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
 - Hardened mode is not available.
-  `encr run` and `encr ci` have the mode option `--trusted`, but not `--hardened`, `--network` or a sandbox backend.
+  `encr run` and `encr ci` have the mode option `--trusted`, but not `--hardened`, `--network`, `--setup` or a sandbox backend.
   `encr ci` stops with an error if you do not give `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
@@ -236,6 +236,7 @@ Git does not commit the cache.
 ### Restoration
 
 In trusted mode, `encr run` and `encr ci` decrypt the tests on disk.
+In hardened mode, they do not change the files on disk (see "Sandbox").
 Before decryption, they save the exact bytes of each file:
 
 - In a git repository, the location is a subdirectory of `encryptest/` in the git directory, for example of `.git/encryptest/`.
@@ -364,7 +365,7 @@ The command sets the key and the output:
 
 The mode flag sets the sandbox:
 
-- `--hardened` runs the tests in a sandbox.
+- `--hardened` runs the tests in a sandbox (see "Sandbox").
   Use this mode for code that you do not trust.
   The default network access is `--network none`.
   To give network access to the tests, use `--network allow`.
@@ -378,6 +379,69 @@ You must give `--hardened` or `--trusted`.
 Hardened mode is available only on Linux.
 If the sandbox is not available, `--hardened` stops with an error.
 Encryptest does not run the tests without the sandbox.
+
+### Sandbox
+
+In hardened mode, encryptest runs the test command in a sandbox of bubblewrap (`bwrap`).
+Bubblewrap 0.8 or later must be in the `PATH`.
+Encryptest does not use `sudo`.
+
+The sandbox has these properties:
+
+- It has its own user, mount, PID, network, IPC, UTS and cgroup namespaces.
+  Thus, the test command cannot see the processes outside the sandbox, for example `encr` and the shell that started it.
+- With `--network none`, the sandbox has only a loopback interface.
+- The root file system is read-only.
+  Thus, the test command can use the tools and the package caches of the computer, for example `~/.cargo/registry`.
+- `/tmp`, `/run` and `/var/run` are empty file systems in memory (tmpfs).
+  Thus, the test command cannot connect to the Unix sockets of the host, for example the socket of docker.
+- The project directory and the home directory have an overlay in memory.
+  The test command can write files there, but the files stay in memory.
+- The sandbox has its own `/proc` and `/dev`.
+- The test command has a new session.
+  Thus, it cannot send input to the terminal.
+- The environment of the test command does not contain the variables that start with `ENCRYPTEST_`.
+- When `encr` stops, also on SIGKILL, all the processes of the sandbox stop.
+
+In hardened mode, encryptest does not change the files on disk.
+It decrypts each test file and each data file into memory (memfd).
+Bubblewrap writes the plaintext into the overlay of the project directory.
+When the sandbox stops, the kernel deletes the overlay and the plaintext.
+Thus, after a SIGKILL, the file system contains no plaintext, and there is nothing to restore.
+Hardened mode does not use the backup directory and the lock file (see "Restoration").
+The changes that the test command makes, for example to a snapshot, stay in the overlay, and they are deleted with it.
+
+The operating system can write memory to the swap space on disk, also the memory of a tmpfs.
+Thus, plaintext can be in the swap space.
+
+`--hardened` stops with an error in these conditions:
+
+- The operating system is not Linux.
+- Bubblewrap is not in the `PATH`, or its version is older than 0.8.
+- Bubblewrap cannot make the namespaces.
+  For example, on Ubuntu 24.04, AppArmor prevents unprivileged user namespaces by default.
+  In a container, bubblewrap usually cannot make the namespaces.
+
+The error tells you what to do, for example `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+
+#### Setup command
+
+Without `--setup`, the test command can use only the dependencies that are on the computer.
+To get the dependencies, give a setup command, for example `--setup "cargo fetch"`.
+Encryptest gives the setup command to `sh -c`.
+
+Encryptest does these steps:
+
+1. It runs the setup command in a sandbox with network access.
+   At this time, the sandbox contains no plaintext and no key.
+   The setup command writes its files in a temporary directory outside the project directory.
+2. When the setup command stops, all the processes of this sandbox stop.
+3. Encryptest decrypts the files in memory, and runs the test command in a new sandbox.
+   The test command sees the files of the setup command.
+   The network setting applies to the test command.
+4. When the test command stops, encryptest deletes the temporary directory.
+
+If the setup command fails, encryptest does not decrypt the files, and it stops with an error.
 
 ### Output
 
@@ -409,12 +473,13 @@ For all other results, it exits with 1.
 
 `encr ci` removes all the environment variables that start with `ENCRYPTEST_` from the environment of the test command.
 This prevents accidental exposure of the key, for example in a snapshot file.
-It does not stop malicious code: on Linux, a process can read the environment of a process of the same user.
-Hardened mode must give this protection.
+In trusted mode, it does not stop malicious code: on Linux, a process can read the environment of a process of the same user.
+In hardened mode, the PID namespace of the sandbox gives this protection (see "Sandbox").
 
 In hardened mode, the code under test can control the result and the test counts.
 Thus, each run can send some data to the log.
 `result` sends less data than `aggregated`.
+The code under test can also control the duration of the run, and the log shows the time of each line.
 
 Also, a `tests passed` result in hardened mode does not show that the tests pass.
 Before you merge a pull request, run the tests on your computer.
@@ -437,6 +502,8 @@ Encryptest stops with an error in these conditions:
   In CI, use `encr ci`.
 - `encr ci --trusted` stops if the environment variable `GITHUB_EVENT_NAME` is `pull_request_target`.
   In this event, the code of the pull request can read the secrets.
+  `encr ci --hardened` can run in this event.
+- `--hardened` stops if the sandbox is not available (see "Sandbox").
 
 Encryptest cannot find the steps that ran before it in the CI job.
 Thus, the guards do not replace the rules in "CI".
@@ -457,6 +524,19 @@ The CI job that has `ENCRYPTEST_KEY` must obey these rules:
   A cache can contain files from a different run.
 - Use `encr ci --trusted` only for trusted commits.
   A trusted commit comes from a person with write access to the repository, or a maintainer examined it.
+  For the other commits, use `encr ci --hardened`.
+- For hardened mode, use the runner `ubuntu-24.04` or later.
+  Before the checkout, install bubblewrap and allow unprivileged user namespaces:
+
+  ```yaml
+  - run: sudo apt-get install -y bubblewrap
+  - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+  ```
+
+- In `actions/checkout`, set `persist-credentials: false`.
+  Without this setting, `.git/config` contains a token, and the test command can read it.
+- To get the dependencies without `--setup`, use a different job without `ENCRYPTEST_KEY`.
+  This job downloads the dependencies, and the job of `encr ci` gets them as an artifact of the same workflow run.
 - Optional: put the secret in an environment that only the main branch can use.
   Then a push to a different branch cannot read the secret.
   But pull requests cannot run the encrypted tests.
