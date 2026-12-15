@@ -203,7 +203,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   In "Feature completeness", mark "In-memory decryption", "Sandboxing" and "Capability dropping (network)".
   Do not mark a feature that is only partly complete.
   Check: `README.md` agrees with the tool and with `docs/design.md`.
-- [ ] Task 12: End checks.
+- [x] Task 12: End checks.
   Files: `docs/TODO.md`.
   The Linux CI of this repository passes all the tests on the runner `ubuntu-26.04`, also the sandbox tests.
   Check: the CI of this repository passes.
