@@ -179,7 +179,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Also try a socket in the home directory and in the project directory, and write the result in the report.
   A connection to these sockets is possible (see "Sandbox" in `docs/design.md`), thus these two cases are not a failure.
   Check: the end-to-end tests pass in the Linux VM.
-- [ ] Task 9: After a SIGKILL of `encr`, the sandbox stops and no plaintext stays.
+- [x] Task 9: After a SIGKILL of `encr`, the sandbox stops and no plaintext stays.
   Files: `tests/hardened.rs`, and `src/sandbox.rs` if a test fails.
   Runs on: Linux only.
   Exit criterion "SIGKILL".

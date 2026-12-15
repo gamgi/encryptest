@@ -13,12 +13,13 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    thread,
     time::{Duration, Instant},
 };
 
 use common::{
-    RUST, ci, commit_all, encr, encrypted_fixture, exit_code_and_log, fixture_dir, git, key,
-    read_files, temp_dir,
+    RUST, ci, commit_all, encr, encr_ok, encrypted_fixture, exit_code_and_log, fixture_dir, git,
+    key, read_files, temp_dir,
 };
 
 const DECRYPTED: &str = "decrypted 10 tests and 2 files\n";
@@ -72,6 +73,46 @@ fn start_run(dir: &Path, script: &str) -> (Child, String) {
         .read_line(&mut line)
         .unwrap();
     (child, line)
+}
+
+/// Gives the command lines in `/proc` that have the argument.
+fn processes_with_arg(arg: &str) -> Vec<Vec<String>> {
+    fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| fs::read(entry.unwrap().path().join("cmdline")).ok())
+        .map(|cmdline| {
+            let args = cmdline.split(|&byte| byte == 0).filter(|a| !a.is_empty());
+            args.map(|a| String::from_utf8_lossy(a).into_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|args| args.iter().any(|a| a == arg))
+        .collect()
+}
+
+/// Waits until the condition is true, for at most 10 seconds.
+fn wait_until(condition: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !condition() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// Gives the files in the directory and its subdirectories that contain the text.
+fn files_containing(dir: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files_containing(&path, text));
+        } else if String::from_utf8_lossy(&fs::read(&path).unwrap()).contains(text) {
+            found.push(path);
+        }
+    }
+    found
 }
 
 #[test]
@@ -245,4 +286,35 @@ fn test_command_cannot_connect_to_a_unix_socket_of_the_host() {
         let error = listener.accept().unwrap_err();
         assert_eq!(error.kind(), ErrorKind::WouldBlock);
     }
+}
+
+#[test]
+fn sigkill_stops_the_sandbox_and_leaves_no_plaintext() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "hardened-sigkill");
+    commit_all(&dir);
+    let duration = (100_000 + std::process::id()).to_string();
+    let tmp_copy = env::temp_dir().join(format!("encryptest-leak-{duration}.rs"));
+    let script = format!(
+        "cp src/lib.rs leak.rs && cp src/lib.rs {} && sleep {duration}",
+        tmp_copy.display()
+    );
+    let mut child = ci(&dir, &["--hardened", "--", "sh", "-c", &script])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let sleep = vec!["sleep".to_owned(), duration.clone()];
+    assert!(wait_until(|| processes_with_arg(&duration).contains(&sleep)));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(
+        wait_until(|| processes_with_arg(&duration).is_empty()),
+        "{:?}",
+        processes_with_arg(&duration)
+    );
+    assert_eq!(files_containing(&dir, PLAINTEXT), Vec::<PathBuf>::new());
+    assert!(!tmp_copy.exists());
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+    assert_no_changes(&dir);
+    assert!(!encr_ok(&dir, &["status"]).contains("restored"));
 }
