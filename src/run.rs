@@ -4,7 +4,7 @@ use std::{
     io::{self, Read},
     os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
-    process::{Child, Command},
+    process::{Child, Command, Stdio},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -27,56 +27,76 @@ use crate::{
     summary::{self, Outcome},
 };
 
-/// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
+#[cfg(target_os = "linux")]
+use crate::sandbox;
+
+/// The test command, and where encr decrypts the tests and starts the test command.
+enum Mode {
+    /// On disk, without a sandbox.
+    Trusted(Command),
+    /// In memory, in a sandbox.
+    #[cfg(target_os = "linux")]
+    Hardened(Vec<String>),
+}
+
+/// Starts the test command with the given stdout and stderr.
+type Start<'a> = Box<dyn FnOnce(Stdio, Stdio) -> Result<Child> + 'a>;
+
+/// Decrypts the tests, runs the command, restores the files and gives the exit code.
 pub fn run(cmd: &[String], hardened: bool, identity_path: Option<&Path>) -> Result<i32> {
     if is_ci(env::var("CI").ok().as_deref()) {
         bail!("CI is set: in CI, use encr ci");
     }
-    if hardened {
-        check_hardened_mode()?;
-    }
+    let mode = if hardened {
+        hardened_mode(cmd)?
+    } else {
+        Mode::Trusted(test_command(cmd))
+    };
     let identity_path = keys::identity_path(identity_path)?;
     let project_keys = crypt::project_keys(keys::unlocker(".".into(), identity_path));
-    with_decrypted_tests(project_keys, true, |_, _, received| {
-        wait(&mut spawn(&mut test_command(cmd))?, received)
+    with_decrypted_tests(mode, project_keys, true, |_, _, start, received| {
+        wait(&mut start(Stdio::inherit(), Stdio::inherit())?, received)
     })
 }
 
-/// Decrypts the tests on disk with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
+/// Decrypts the tests with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
 pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
-    if hardened {
-        check_hardened_mode()?;
+    let mode = if hardened {
+        hardened_mode(cmd)?
     } else if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
         bail!(
             "--trusted is not safe in pull_request_target: the pull request can read the secrets"
         );
-    }
+    } else {
+        Mode::Trusted(ci_test_command(cmd))
+    };
     let key = env::var("ENCRYPTEST_KEY").map_err(|_| anyhow!("ENCRYPTEST_KEY is not set"))?;
     let identity = keys::parse_identity(&key).map_err(|e| anyhow!("ENCRYPTEST_KEY: {e}"))?;
     let project_keys = crypt::project_keys(move |epoch| {
         keys::unlock_with(Path::new("."), epoch, &identity, "ENCRYPTEST_KEY")
     });
-    let summary = with_decrypted_tests(project_keys, false, |tests, files, received| {
-        eprintln!("decrypted {tests} tests and {files} files");
-        let (mut reader, writer) = io::pipe()?;
-        // The temporary command closes its copies of the writer, so that the read thread gets the end of the output.
-        let mut child = spawn(
-            ci_test_command(cmd)
-                .stdout(writer.try_clone()?)
-                .stderr(writer),
-        )?;
-        // Read in a thread, so that a full pipe does not stop the command while encr waits for it.
-        let read = thread::spawn(move || {
-            let mut text = Vec::new();
-            reader.read_to_end(&mut text).map(|_| text)
-        });
-        let exit_code = wait(&mut child, received)?;
-        let text = read.join().expect("the read thread panicked")?;
-        Ok(summary::summarize(
-            &String::from_utf8_lossy(&text),
-            exit_code,
-        ))
-    })?;
+    let summary = with_decrypted_tests(
+        mode,
+        project_keys,
+        false,
+        |tests, files, start, received| {
+            eprintln!("decrypted {tests} tests and {files} files");
+            let (mut reader, writer) = io::pipe()?;
+            // Start drops the command and its copies of the writer, so that the read thread gets the end of the output.
+            let mut child = start(writer.try_clone()?.into(), writer.into())?;
+            // Read in a thread, so that a full pipe does not stop the command while encr waits for it.
+            let read = thread::spawn(move || {
+                let mut text = Vec::new();
+                reader.read_to_end(&mut text).map(|_| text)
+            });
+            let exit_code = wait(&mut child, received)?;
+            let text = read.join().expect("the read thread panicked")?;
+            Ok(summary::summarize(
+                &String::from_utf8_lossy(&text),
+                exit_code,
+            ))
+        },
+    )?;
     match output {
         Output::Aggregated => eprintln!("{}", summary.aggregated()),
         Output::Result => eprintln!("{}", summary.result()),
@@ -87,10 +107,14 @@ pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
     })
 }
 
-fn check_hardened_mode() -> Result<()> {
-    if cfg!(target_os = "linux") {
-        bail!("hardened mode is not available yet");
-    }
+#[cfg(target_os = "linux")]
+fn hardened_mode(cmd: &[String]) -> Result<Mode> {
+    sandbox::check_available()?;
+    Ok(Mode::Hardened(cmd.to_vec()))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hardened_mode(_: &[String]) -> Result<Mode> {
     bail!(
         "hardened mode is available only on Linux: on this system, use --trusted, but only for trusted code"
     )
@@ -122,34 +146,57 @@ fn spawn(command: &mut Command) -> Result<Child> {
         .with_context(|| format!("cannot run {}", command.get_program().display()))
 }
 
-/// Decrypts the tests and the data files on disk, calls `f` with the number of decrypted tests and data files and the received signal, and restores the files.
+/// Decrypts the tests and the data files, calls `f` with the number of decrypted tests and data files, the start of the test command and the received signal, and restores the files.
 fn with_decrypted_tests<T>(
+    mode: Mode,
     mut project_keys: impl FnMut(u32) -> Result<x25519::Identity>,
     show_files: bool,
-    f: impl FnOnce(usize, usize, &AtomicUsize) -> Result<T>,
+    f: impl FnOnce(usize, usize, Start, &AtomicUsize) -> Result<T>,
 ) -> Result<T> {
-    // Encr continues after these signals, so that it restores the files.
+    // Encr continues after these signals, so that it restores the files and the sandbox stops.
     let received = Arc::new(AtomicUsize::new(0));
     let handlers = [SIGINT, SIGTERM, SIGHUP]
         .into_iter()
         .map(|signal| signal_hook::flag::register_usize(signal, received.clone(), signal as usize))
         .collect::<Result<Vec<_>, _>>()?;
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
-    let result = with_changed_files(
-        Path::new("."),
-        &config.test_files.unwrap_or_default(),
-        &config.data_files.unwrap_or_default(),
-        show_files,
-        |path, kind, content| {
-            crypt::decrypt_file(path, kind, content, &mut project_keys, &mut Vec::new())
-        },
-        |tests, files| {
-            if received.load(Ordering::Relaxed) != 0 {
-                bail!("interrupted");
-            }
-            f(tests, files, &received)
-        },
-    );
+    let test_files = config.test_files.unwrap_or_default();
+    let data_files = config.data_files.unwrap_or_default();
+    let decrypt = |path: &Path, kind, content: &[u8]| {
+        crypt::decrypt_file(path, kind, content, &mut project_keys, &mut Vec::new())
+    };
+    let check_received = || match received.load(Ordering::Relaxed) {
+        0 => Ok(()),
+        _ => Err(anyhow!("interrupted")),
+    };
+    let result = match mode {
+        Mode::Trusted(mut command) => with_changed_files(
+            Path::new("."),
+            &test_files,
+            &data_files,
+            show_files,
+            decrypt,
+            |tests, files| {
+                check_received()?;
+                let start = move |stdout, stderr| spawn(command.stdout(stdout).stderr(stderr));
+                f(tests, files, Box::new(start), &received)
+            },
+        ),
+        #[cfg(target_os = "linux")]
+        Mode::Hardened(cmd) => decrypt_in_memory(Path::new("."), &test_files, &data_files, decrypt)
+            .and_then(|decrypted| {
+                check_received()?;
+                let files = &decrypted.files;
+                let start =
+                    |stdout, stderr| sandbox::spawn(&cmd, Path::new("."), files, stdout, stderr);
+                f(
+                    decrypted.tests,
+                    decrypted.data_files,
+                    Box::new(start),
+                    &received,
+                )
+            }),
+    };
     for handler in handlers {
         signal_hook::low_level::unregister(handler);
     }
@@ -300,7 +347,7 @@ struct Decrypted<T> {
 }
 
 /// Decrypts the tests and the data files in memory, and does not change the files on disk.
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg(any(test, target_os = "linux"))]
 fn decrypt_in_memory(
     project_dir: &Path,
     test_files: &Files,

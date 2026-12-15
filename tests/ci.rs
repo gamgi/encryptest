@@ -1,34 +1,12 @@
 #[allow(dead_code)]
 mod common;
 
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 use common::{
-    PYTEST, PYTHON, RUST, copy_fixture, encr, encrypt_fixture, encrypted_fixture, fixture_dir, key,
-    read_files,
+    PYTEST, PYTHON, RUST, ci, copy_fixture, encrypt_fixture, encrypted_fixture, exit_code_and_log,
+    fixture_dir, key, read_files,
 };
-
-/// Gives `encr ci` with the key of alice in `ENCRYPTEST_KEY`.
-fn ci(dir: &Path, args: &[&str]) -> Command {
-    let mut command = encr(dir);
-    command
-        .env(
-            "ENCRYPTEST_KEY",
-            fs::read_to_string(key("alice.key")).unwrap(),
-        )
-        .env_remove("ENCRYPTEST_OUTPUT")
-        .arg("ci")
-        .args(args);
-    command
-}
-
-/// Gives the exit code of the command and its stdout and stderr.
-fn exit_code_and_log(command: &mut Command) -> (Option<i32>, String) {
-    let output = command.output().unwrap();
-    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
-    eprintln!("{log}");
-    (output.status.code(), log.into_owned())
-}
 
 #[test]
 fn cargo_test_shows_only_the_summary() {

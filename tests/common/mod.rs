@@ -48,6 +48,28 @@ pub fn encr(dir: &Path) -> Command {
     command
 }
 
+/// Gives `encr ci` with the key of alice in `ENCRYPTEST_KEY`.
+pub fn ci(dir: &Path, args: &[&str]) -> Command {
+    let mut command = encr(dir);
+    command
+        .env(
+            "ENCRYPTEST_KEY",
+            fs::read_to_string(key("alice.key")).unwrap(),
+        )
+        .env_remove("ENCRYPTEST_OUTPUT")
+        .arg("ci")
+        .args(args);
+    command
+}
+
+/// Gives the exit code of the command and its stdout and stderr.
+pub fn exit_code_and_log(command: &mut Command) -> (Option<i32>, String) {
+    let output = command.output().unwrap();
+    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    eprintln!("{log}");
+    (output.status.code(), log.into_owned())
+}
+
 /// Copies the fixture project, encrypts it for alice and gives the bytes of the files.
 pub fn encrypted_fixture(fixture: &Fixture, name: &str) -> (PathBuf, Vec<Vec<u8>>) {
     let dir = copy_fixture(fixture, name);
@@ -126,6 +148,12 @@ pub fn read_files(fixture: &Fixture, dir: &Path) -> Vec<Vec<u8>> {
         .iter()
         .map(|file| fs::read(dir.join(file)).unwrap())
         .collect()
+}
+
+pub fn commit_all(dir: &Path) {
+    git(dir, &["init", "--quiet"]);
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "--quiet", "-m", "encrypted"]);
 }
 
 pub fn git(dir: &Path, args: &[&str]) -> String {

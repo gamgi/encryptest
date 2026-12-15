@@ -11,7 +11,8 @@ use std::{
 };
 
 use common::{
-    PYTEST, PYTHON, RUST, encr, encrypted_fixture, fixture_dir, git, key, read_files, run_captured,
+    PYTEST, PYTHON, RUST, commit_all, encr, encrypted_fixture, fixture_dir, git, key, read_files,
+    run_captured,
 };
 
 #[test]
@@ -226,12 +227,6 @@ fn sigterm_restores_the_files() {
 #[test]
 fn sighup_restores_the_files() {
     signal_restores_the_files("sighup", "-HUP", 1);
-}
-
-fn commit_all(dir: &Path) {
-    git(dir, &["init", "--quiet"]);
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "--quiet", "-m", "encrypted"]);
 }
 
 /// Runs `git status` with `encr run` and checks that git shows only the decrypted test files and data files.

@@ -133,7 +133,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   A file that the test command writes in the project directory or in the home directory is not on disk after the run.
   The test command does not get a variable that starts with `ENCRYPTEST_`.
   With 2000 files, all the files are in the sandbox.
-- [ ] Task 6: Run `encr run --hardened` and `encr ci --hardened` in the sandbox.
+- [x] Task 6: Run `encr run --hardened` and `encr ci --hardened` in the sandbox.
   Files: `src/run.rs`, `tests/hardened.rs` (new), and `tests/common/mod.rs` if necessary.
   Runs on: Linux only (`tests/hardened.rs` starts with `#![cfg(target_os = "linux")]`).
   On Linux, remove the temporary error of task 1.

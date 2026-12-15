@@ -9,7 +9,6 @@ mod lang;
 mod paths;
 mod run;
 #[cfg(target_os = "linux")]
-#[cfg_attr(not(test), allow(dead_code))]
 mod sandbox;
 mod status;
 mod summary;
