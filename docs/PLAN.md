@@ -228,9 +228,9 @@ Scope:
 - The guard for `pull_request_target` lets `encr ci --hardened` run.
 - The output modes `aggregated` and `result` operate as in trusted mode.
   "Output" in `docs/design.md` tells which data the summary can send to the log.
-- In `README.md`, the text about hardened mode, "Feature completeness", and CI usage for hardened mode.
-  The user restores the CI sample of `README.md` from a git stash.
-  The sample uses `persist-credentials: false` in `actions/checkout`.
+- In `README.md`, the text about hardened mode and "Feature completeness".
+  `README.md` does not show CI usage, because without `--setup` the sample workflow needs a different job and an artifact for the dependencies.
+  Increment 8 adds the CI usage.
 - In `docs/design.md`, "Limitations" and "CI" agree with the tool.
 
 Development and tests:
@@ -252,9 +252,6 @@ Exit criteria:
 - After a SIGKILL of `encr`, no process of the sandbox continues to run, the file system contains no plaintext, and `git status` shows no changes.
 - On macOS, `encr ci --hardened` stops with an error.
 - With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened` runs the tests, and `encr ci --trusted` stops with an error.
-- `README.md` shows CI usage for hardened mode with a `pull_request_target` workflow.
-  The workflow obeys the rules in "CI" in `docs/design.md`.
-  This workflow works in a sample repository.
 
 ## Increment 8: Improved hardened mode
 
@@ -273,6 +270,14 @@ Scope:
   The sandbox does not show the `.git` directory of the project.
 - An error if `.git/config` contains the credentials of `actions/checkout`.
 - An allowlist of the environment variables of the test command.
+- In `README.md`, CI usage for hardened mode with a `pull_request_target` workflow and `--setup`.
+  The user gives the CI sample.
+  The sample uses `persist-credentials: false` in `actions/checkout`.
+  The section in `README.md` is short.
+  It has only the key setup, one sentence about `pull_request_target` with `encr ci --hardened`, and a link to the sample workflow and to "CI" in `docs/design.md`.
+  It does not have a long text or a YAML block.
+  The complete sample workflow is in a file of the project that does not run in this repository.
+  `README.md` does not show a CI sample for `--trusted`.
 
 Exit criteria:
 
@@ -281,6 +286,9 @@ Exit criteria:
 - The test command has network access only with `--network allow`.
 - A test shows the limit on the test counts.
 - If `.git/config` contains the credentials of `actions/checkout`, `encr ci --hardened` stops with an error.
+- `README.md` shows CI usage for hardened mode with a `pull_request_target` workflow.
+  The workflow obeys the rules in "CI" in `docs/design.md`.
+  This workflow works in a sample repository.
 
 ## Later
 

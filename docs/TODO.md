@@ -23,8 +23,8 @@ Do not do two tasks in parallel if they change the same source file (see `AGENTS
 3. Task 6 starts after tasks 4 and 5.
 4. Tasks 7, 8 and 9 start after task 6, one after the other, because they all change `tests/hardened.rs`.
 5. Task 10 starts after task 9.
-   Task 11 and task 12 start after task 10, one after the other, because they change `README.md`.
-6. Task 13 is the last task.
+   Task 11 starts after task 10.
+6. Task 12 is the last task.
 
 ### Exit criteria
 
@@ -39,7 +39,6 @@ The tasks use these names.
 - "macOS": task 1.
 - "`pull_request_target`": task 1 and task 6.
   The test `trusted_in_pull_request_target_gives_an_error` in `tests/ci.rs` already shows that `encr ci --trusted` stops with an error.
-- "CI usage in `README.md`": task 12 and task 13.
 
 ### Tests on Linux and on macOS
 
@@ -204,20 +203,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   In "Feature completeness", mark "In-memory decryption", "Sandboxing" and "Capability dropping (network)".
   Do not mark a feature that is only partly complete.
   Check: `README.md` agrees with the tool and with `docs/design.md`.
-- [ ] Task 12: Show CI usage for hardened mode in `README.md`.
-  Files: `README.md`.
-  First, the user restores the CI sample of `README.md` from a git stash.
-  The worker waits for this step.
-  The worker never changes, applies or drops a git stash.
-  Change the sample to a `pull_request_target` workflow with `encr ci --hardened`.
-  The sample obeys each rule in "CI" in `docs/design.md`.
-  For example, it uses the runner `ubuntu-26.04`, it installs a pinned `encr` and the bubblewrap package before the checkout, it pins each action to a commit SHA, it uses `persist-credentials: false` in `actions/checkout`, and it does not use caches.
-  The sample checks out the commit of the pull request, because `pull_request_target` checks out the base branch by default.
-  Check: each rule in "CI" in `docs/design.md` applies to the sample.
-- [ ] Task 13: End checks.
+- [ ] Task 12: End checks.
   Files: `docs/TODO.md`.
   The Linux CI of this repository passes all the tests on the runner `ubuntu-26.04`, also the sandbox tests.
-  Exit criterion "CI usage in `README.md`": the user copies the sample workflow of `README.md` to a sample repository, for example [gamgi/encryptest-example](https://github.com/gamgi/encryptest-example), and runs it on a pull request.
-  The user does this check.
-  If hardened mode is not released yet, the workflow can install `encr` from a pinned commit of this repository with `cargo install --git <url> --rev <commit> --locked`.
-  Check: the CI of this repository passes, and the user confirms that the sample workflow works.
+  Check: the CI of this repository passes.
