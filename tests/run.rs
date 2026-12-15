@@ -86,6 +86,23 @@ fn run_in_ci_gives_an_error() {
     assert_eq!(read_files(&RUST, &dir), encrypted);
 }
 
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn run_hardened_gives_an_error_before_it_reads_the_key() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "run-hardened");
+    let (success, log) = run_captured(
+        encr(&dir)
+            .arg("run")
+            .arg("--hardened")
+            .arg("-i")
+            .arg(dir.join("no-such-key"))
+            .args(["--", "true"]),
+    );
+    assert!(!success, "{log}");
+    assert!(log.contains("only on Linux"), "{log}");
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+}
+
 #[test]
 fn run_pytest_restores_the_files() {
     let (dir, encrypted) = encrypted_fixture(&PYTHON, "run-pytest");

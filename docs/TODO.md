@@ -53,7 +53,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
 
 ### Tasks
 
-- [ ] Task 1: Add the option `--hardened` to `encr run` and `encr ci`.
+- [x] Task 1: Add the option `--hardened` to `encr run` and `encr ci`.
   Files: `src/cli/command.rs`, `src/main.rs`, `src/run.rs`, `tests/ci.rs`, `tests/run.rs`.
   Runs on: macOS and Linux.
   `--hardened` and `--trusted` conflict.

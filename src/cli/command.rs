@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
 #[command(name = "encr", version)]
@@ -60,6 +60,10 @@ pub enum Command {
 
     /// Decrypt the tests, run the command and restore the files
     Run {
+        /// Run in a sandbox (Linux only)
+        #[arg(long, conflicts_with = "trusted")]
+        hardened: bool,
+
         /// Run without a sandbox [default]
         #[arg(long)]
         trusted: bool,
@@ -73,9 +77,14 @@ pub enum Command {
     },
 
     /// Decrypt the tests with ENCRYPTEST_KEY, run the command, restore the files and show only a summary
+    #[command(group(ArgGroup::new("mode").required(true)))]
     Ci {
+        /// Run in a sandbox (Linux only)
+        #[arg(long, group = "mode")]
+        hardened: bool,
+
         /// Run without a sandbox
-        #[arg(long)]
+        #[arg(long, group = "mode")]
         trusted: bool,
 
         /// The summary

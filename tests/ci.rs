@@ -154,6 +154,34 @@ fn trusted_in_pull_request_target_gives_an_error() {
 #[test]
 fn no_mode_gives_an_error() {
     let (code, log) = exit_code_and_log(&mut ci(Path::new("."), &["--", "true"]));
-    assert_eq!(code, Some(1));
-    assert!(log.contains("hardened mode is not available yet"), "{log}");
+    assert_eq!(code, Some(2));
+    assert!(log.contains("<--hardened|--trusted>"), "{log}");
+}
+
+#[test]
+fn hardened_and_trusted_give_an_error() {
+    let (code, log) = exit_code_and_log(&mut ci(
+        Path::new("."),
+        &["--hardened", "--trusted", "--", "true"],
+    ));
+    assert_eq!(code, Some(2));
+    assert!(log.contains("cannot be used with"), "{log}");
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn hardened_gives_an_error_before_it_reads_the_key() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "ci-hardened");
+    for event in ["push", "pull_request_target"] {
+        let mut command = ci(&dir, &["--hardened", "--", "true"]);
+        let (code, log) = exit_code_and_log(
+            command
+                .env("ENCRYPTEST_KEY", "not a key")
+                .env("GITHUB_EVENT_NAME", event),
+        );
+        assert_eq!(code, Some(1));
+        assert!(log.contains("only on Linux"), "{log}");
+        assert!(log.contains("--trusted"), "{log}");
+        assert_eq!(read_files(&RUST, &dir), encrypted);
+    }
 }

@@ -44,18 +44,22 @@ fn main() -> Result<()> {
                 crypt::decrypt(Path::new("."), &paths, identity.path.as_deref())
             }
             Command::Status { check } => status::status(check),
-            Command::Run { identity, cmd, .. } => run::run(&cmd, identity.path.as_deref())
-                .and_then(|code| match code {
-                    0 => Ok(()),
-                    code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
-                    code => std::process::exit(code),
-                }),
+            Command::Run {
+                hardened,
+                identity,
+                cmd,
+                ..
+            } => run::run(&cmd, hardened, identity.path.as_deref()).and_then(|code| match code {
+                0 => Ok(()),
+                code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
+                code => std::process::exit(code),
+            }),
             Command::Ci {
-                trusted,
+                hardened,
                 output,
                 cmd,
                 ..
-            } => run::ci(&cmd, trusted, output).and_then(|code| match code {
+            } => run::ci(&cmd, hardened, output).and_then(|code| match code {
                 0 => Ok(()),
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
                 code => std::process::exit(code),

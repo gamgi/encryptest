@@ -28,9 +28,12 @@ use crate::{
 };
 
 /// Decrypts the tests on disk, runs the command, restores the files and gives the exit code.
-pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
+pub fn run(cmd: &[String], hardened: bool, identity_path: Option<&Path>) -> Result<i32> {
     if is_ci(env::var("CI").ok().as_deref()) {
         bail!("CI is set: in CI, use encr ci");
+    }
+    if hardened {
+        check_hardened_mode()?;
     }
     let identity_path = keys::identity_path(identity_path)?;
     let project_keys = crypt::project_keys(keys::unlocker(".".into(), identity_path));
@@ -40,11 +43,10 @@ pub fn run(cmd: &[String], identity_path: Option<&Path>) -> Result<i32> {
 }
 
 /// Decrypts the tests on disk with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
-pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
-    if !trusted {
-        bail!("hardened mode is not available yet: give --trusted");
-    }
-    if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
+pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
+    if hardened {
+        check_hardened_mode()?;
+    } else if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
         bail!(
             "--trusted is not safe in pull_request_target: the pull request can read the secrets"
         );
@@ -83,6 +85,15 @@ pub fn ci(cmd: &[String], trusted: bool, output: Output) -> Result<i32> {
         Outcome::Passed => 0,
         _ => 1,
     })
+}
+
+fn check_hardened_mode() -> Result<()> {
+    if cfg!(target_os = "linux") {
+        bail!("hardened mode is not available yet");
+    }
+    bail!(
+        "hardened mode is available only on Linux: on this system, use --trusted, but only for trusted code"
+    )
 }
 
 fn is_ci(value: Option<&str>) -> bool {
