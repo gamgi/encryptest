@@ -169,7 +169,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   - Search `ENCRYPTEST_KEY` in the environment and in `/proc/*/environ`.
     The key is not found, because the sandbox does not show the processes of `encr` and of its parent process.
   Check: the end-to-end tests pass in the Linux VM.
-- [ ] Task 8: Malicious code under test cannot connect to a Unix socket of the host.
+- [x] Task 8: Malicious code under test cannot connect to a Unix socket of the host.
   Files: `tests/hardened.rs`, and `src/sandbox.rs` if a test fails.
   Runs on: Linux only.
   Exit criterion "Unix socket".

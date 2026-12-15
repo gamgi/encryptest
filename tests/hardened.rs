@@ -4,9 +4,13 @@
 mod common;
 
 use std::{
-    env,
+    env, fs,
     io::{BufRead, BufReader, ErrorKind, Write},
     net::TcpListener,
+    os::{
+        linux::net::SocketAddrExt,
+        unix::net::{SocketAddr, UnixListener},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
@@ -14,7 +18,7 @@ use std::{
 
 use common::{
     RUST, ci, commit_all, encr, encrypted_fixture, exit_code_and_log, fixture_dir, git, key,
-    read_files,
+    read_files, temp_dir,
 };
 
 const DECRYPTED: &str = "decrypted 10 tests and 2 files\n";
@@ -22,6 +26,11 @@ const DECRYPTED: &str = "decrypted 10 tests and 2 files\n";
 const PLAINTEXT: &str = "assert_eq!(helper(), 2);";
 /// The result of a test command that prints this summary if the attack fails.
 const ATTACK_FAILED: &str = "echo '1 passed in 0.01s'";
+/// A Python program that connects to each Unix socket in its arguments, and exits with 0 if a connection succeeds.
+/// An argument that starts with `@` is an abstract socket.
+const CONNECT_UNIX: &str = "import socket, sys; \
+    results = [socket.socket(socket.AF_UNIX).connect_ex(chr(0) + a[1:] if a[0] == '@' else a) for a in sys.argv[1:]]; \
+    sys.exit(0 if 0 in results else 1)";
 
 /// Checks that git shows no changes and that the run directory does not exist.
 fn assert_no_changes(dir: &Path) {
@@ -197,4 +206,43 @@ fn test_command_cannot_find_the_key() {
          then echo '1 failed in 0.01s'; else {ATTACK_FAILED}; fi"
     );
     attack(&dir, &script);
+}
+
+#[test]
+fn test_command_cannot_connect_to_a_unix_socket_of_the_host() {
+    let (dir, _) = encrypted_fixture(&RUST, "hardened-unix");
+    let name = format!("encryptest-{}.sock", std::process::id());
+    let tmp_dir = temp_dir("unix-socket");
+    fs::create_dir_all(&tmp_dir).unwrap();
+    let run_dir = PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }));
+    let mut paths = vec![tmp_dir.join(&name)];
+    if run_dir.exists() {
+        paths.push(run_dir.join(&name));
+    }
+    let mut listeners: Vec<UnixListener> = paths
+        .iter()
+        .map(|path| UnixListener::bind(path).unwrap())
+        .collect();
+    let abstract_name = SocketAddr::from_abstract_name(&name).unwrap();
+    listeners.push(UnixListener::bind_addr(&abstract_name).unwrap());
+    for listener in &listeners {
+        listener.set_nonblocking(true).unwrap();
+    }
+    let addresses: Vec<String> = paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .chain([format!("@{name}")])
+        .collect();
+    let script = format!(
+        "if python3 -c \"{CONNECT_UNIX}\" {}; then echo '1 failed in 0.01s'; else {ATTACK_FAILED}; fi",
+        addresses.join(" ")
+    );
+    attack(&dir, &script);
+    for path in &paths {
+        fs::remove_file(path).unwrap();
+    }
+    for listener in &listeners {
+        let error = listener.accept().unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::WouldBlock);
+    }
 }
