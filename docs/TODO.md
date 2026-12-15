@@ -197,7 +197,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Make "Sandbox" agree with the tool, also with the results of task 3 and task 8.
   Add an entry to `CHANGELOG.md` for hardened mode.
   Check: `docs/design.md` agrees with the tool.
-- [ ] Task 11: Write the hardened mode text and "Feature completeness" in `README.md`.
+- [x] Task 11: Write the hardened mode text and "Feature completeness" in `README.md`.
   Files: `README.md`.
   Remove "Hardened mode is not available yet", and "(planned)" in "Hardened mode".
   Tell the user that hardened mode needs Linux and bubblewrap 0.10 or later, and has no network access.

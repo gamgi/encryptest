@@ -82,9 +82,6 @@ Once decrypted (data in use: `encr decrypt`, `encr run`, `encr ci`, `git diff` w
 Encryptest can run your tests locally and in CI (without exposing the encrypted tests).
 There are two modes of operation: trusted and hardened mode.
 
-**Hardened mode is not available yet.**
-For now, Encryptest only has trusted mode.
-
 | Threat | Trusted mode (use locally) | Hardened mode (use in CI) |
 | -- | -- | -- |
 | Accidental exposure of encrypted tests (PR) † | ☑ | ☑ |
@@ -115,13 +112,18 @@ Tests are decrypted on-disk and process interruption (SIGKILL) may leave un-encr
 
 ### Hardened mode
 
-Hardened mode (planned) protects against malicious code exposing encrypted tests.
+Hardened `encr run --hardened` protects against malicious code exposing encrypted tests.
 Intended for running untrusted contributions locally and in a CI with public logs.
 
-In this mode, tests are run within a sandbox (Linux only).
+In this mode, tests are run within a [bubblewrap](https://github.com/containers/bubblewrap) sandbox (see [Sandbox](docs/design.md#sandbox)).
 Tests are decrypted in-memory and process interruptions (SIGKILL) should not leave un-encrypted data.
-Test output (stdout, stderr) is replaced the same way as in trusted mode.
-Network access is blocked by default.
+In `encr ci`, test output (stdout, stderr) is replaced the same way as in trusted mode.
+The sandbox has no network access, so the tests can only use dependencies that are already on the computer (eg. run `cargo fetch` first).
+
+Hardened mode needs Linux and bubblewrap 0.10 or later:
+* On Ubuntu 26.04 or later, run `sudo apt-get install bubblewrap`.
+* On Ubuntu 24.04, the package is bubblewrap 0.9.
+  Build bubblewrap 0.10 or later from source, and allow unprivileged user namespaces with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
 
 Security settings (mode, output mode, network, sandbox backend) are only read from command-line options and environment variables, never from `encryptest.toml`.
 This way, a pull request can't weaken them.
@@ -191,9 +193,9 @@ Trusted mode:
 - [x] Output aggregation (test counts, or only pass/fail)
 
 Hardened mode:
-- [ ] In-memory decryption
-- [ ] Sandboxing
-- [ ] Capability dropping (network)
+- [x] In-memory decryption
+- [x] Sandboxing
+- [x] Capability dropping (network)
 - [ ] User-defined backend (firecracker, docker, ...)
 
 Additional features:
