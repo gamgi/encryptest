@@ -68,7 +68,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   Exit criterion "macOS": `encr ci --hardened` stops with an error.
   Check: an end-to-end test with `#[cfg(not(target_os = "linux"))]` in `tests/ci.rs` for `encr ci --hardened`, also with `GITHUB_EVENT_NAME=pull_request_target`, and one in `tests/run.rs` for `encr run --hardened`.
   The test `no_mode_gives_an_error` gives the new error.
-- [ ] Task 2: Install bubblewrap in the Linux CI of this repository.
+- [x] Task 2: Install bubblewrap in the Linux CI of this repository.
   Files: `.github/workflows/ci.yml`.
   Runs on: GitHub Actions.
   Use the runner `ubuntu-24.04`.

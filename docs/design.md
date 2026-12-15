@@ -547,10 +547,13 @@ The CI job that has `ENCRYPTEST_KEY` must obey these rules:
   A trusted commit comes from a person with write access to the repository, or a maintainer examined it.
   For the other commits, use `encr ci --hardened`.
 - For hardened mode, use the runner `ubuntu-24.04` or later.
-  Before the checkout, install bubblewrap and allow unprivileged user namespaces:
+  Before the checkout, install bubblewrap and allow unprivileged user namespaces.
+  The bubblewrap package of `ubuntu-24.04` is 0.9.0, and hardened mode needs 0.10 or later.
+  Thus, build bubblewrap from a pinned release, and examine its SHA-256 checksum.
+  The workflow `.github/workflows/ci.yml` of this repository shows how to do this.
+  The runner needs this step:
 
   ```yaml
-  - run: sudo apt-get install -y bubblewrap
   - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
   ```
 
