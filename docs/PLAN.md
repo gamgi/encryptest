@@ -19,7 +19,7 @@ When an increment is complete, do these steps:
 
 ## Status
 
-The current increment is increment 7.
+The current increment is increment 8.
 
 ## Increment 1: Encrypt and run one Rust project (done)
 
@@ -206,7 +206,7 @@ Exit criteria:
 - If no key in the file matches, `encr decrypt` stops with an error that gives the public keys of the file.
 - An SSH key with a passphrase that does not match a maintainer gives this error, and the command does not ask for the passphrase.
 
-## Increment 7: Basic hardened mode
+## Increment 7: Basic hardened mode (done)
 
 Goal: A project can run untrusted pull requests with `encr ci --hardened`, without network access.
 

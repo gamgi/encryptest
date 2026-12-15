@@ -12,6 +12,11 @@ All notable changes to this project are documented in this file.
   The sandbox has no network access.
 - `encr ci --hardened` can run in a `pull_request_target` workflow.
 
+### Changed
+
+- `encr ci` needs one of the options `--hardened` and `--trusted`.
+- On an operating system that is not Linux, `--hardened` stops with an error before encryptest reads a key.
+
 ## [0.2.2] - 2026-12-15
 
 ### Added
