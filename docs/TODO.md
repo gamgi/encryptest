@@ -84,7 +84,7 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   If the answer is different from "CI" in `docs/design.md`, also change "CI" in `docs/design.md`.
   Merge this task before task 5, because the sandbox tests fail without bubblewrap.
   Check: the job shows the version of bubblewrap, and `bwrap --unshare-all` exits with 0.
-- [ ] Task 3: Find out if hundreds of memfds stay under the open-file limit.
+- [x] Task 3: Find out if hundreds of memfds stay under the open-file limit.
   Files: `docs/design.md` (only if the answer changes the design).
   Runs on: the Linux VM.
   In hardened mode, encr makes one memfd for each decrypted file.
@@ -221,8 +221,3 @@ Each task that changes Rust code must pass `cargo test` on macOS and in the Linu
   The user does this check.
   If hardened mode is not released yet, the workflow can install `encr` from a pinned commit of this repository with `cargo install --git <url> --rev <commit> --locked`.
   Check: the CI of this repository passes, and the user confirms that the sample workflow works.
-
-## Open questions
-
-- Do hundreds of memfds (one for each decrypted file) stay under the open-file limit?
-  Task 3 answers this question.

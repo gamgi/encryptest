@@ -414,6 +414,24 @@ Thus, after a SIGKILL, the file system contains no plaintext, and there is nothi
 Hardened mode does not use the backup directory and the lock file (see "Restoration").
 The changes that the test command makes, for example to a snapshot, stay in the overlay, and they are deleted with it.
 
+Encryptest gives each memfd to bubblewrap with `--file <fd> <path>`.
+Bubblewrap reads the memfd from its current offset.
+Thus, encryptest sets the offset to 0 after it writes the plaintext.
+The memfds stay open until bubblewrap starts.
+On Ubuntu 24.04, the default soft limit of open files is 1024, and the hard limit is 524288.
+On the GitHub runner, the limits are not known yet.
+With the soft limit of 1024, a process can make only approximately 1020 memfds.
+Thus, before encryptest makes the memfds, it sets the soft limit to the hard limit.
+If it cannot make a memfd because of the limit, it stops with an error that gives the number of files and the limit.
+
+Bubblewrap accepts a maximum of 9000 arguments, also with `--args <fd>`.
+Each `--file` uses 3 arguments.
+Thus, one sandbox can contain a maximum of approximately 2990 decrypted files.
+If there are more arguments, encryptest stops with an error that gives the number of files and the limit.
+The total length of the arguments has a limit of 2 MiB (`ARG_MAX`).
+Bubblewrap accepted 2000 files with paths of 1000 bytes (2 MB of arguments).
+Thus, encryptest gives the arguments on the command line, and it does not use `--args <fd>`.
+
 The operating system can write memory to the swap space on disk, also the memory of a tmpfs.
 Thus, plaintext can be in the swap space.
 
