@@ -270,6 +270,11 @@ Scope:
   The sandbox does not show the `.git` directory of the project.
 - An error if `.git/config` contains the credentials of `actions/checkout`.
 - An allowlist of the environment variables of the test command.
+- Encrypted Python tests without `pass` after the encrypted block.
+  The string of the encrypted block is a valid body, and linters remove the `pass`, for example the ruff rule PIE790.
+  `encr encrypt` does not add `pass`.
+  The commands also read the encrypted tests with `pass` of version 0.3.0 and earlier.
+  See "Styles" in `docs/design.md`.
 - In `README.md`, CI usage for hardened mode with a `pull_request_target` workflow and `--setup`.
   The user gives the CI sample.
   The sample uses `persist-credentials: false` in `actions/checkout`.
@@ -286,6 +291,9 @@ Exit criteria:
 - The test command has network access only with `--network allow`.
 - A test shows the limit on the test counts.
 - If `.git/config` contains the credentials of `actions/checkout`, `encr ci --hardened` stops with an error.
+- After `ruff check --fix --select PIE790`, `encr decrypt` decrypts the Python tests.
+- `encr decrypt` decrypts a Python test with `pass` from version 0.3.0.
+  After `encr decrypt` and then `encr encrypt` with no change to this test, the bytes of the file are the same as before.
 - `README.md` shows CI usage for hardened mode with a `pull_request_target` workflow.
   The workflow obeys the rules in "CI" in `docs/design.md`.
   This workflow works in a sample repository.
