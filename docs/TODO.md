@@ -34,7 +34,7 @@ Thus, rebase on `main` before you merge.
   - Check: Unit tests read an encrypted test with `pass` and an encrypted test without `pass`.
     An end-to-end test runs `ruff check --fix --select PIE790` on encrypted tests with `pass`, and then `encr decrypt` gives the original files.
     An end-to-end test decrypts and encrypts an unchanged test with `pass`, and the only change is that the `pass` line is removed.
-- [ ] 2. Overlay layers in the Linux VM.
+- [x] 2. Overlay layers in the Linux VM.
   Find the `bwrap` options that save the changes of the setup sandbox in a temporary directory, and that show these changes in the test sandbox (see "Setup command" in `docs/design.md`).
   Find also how to delete the temporary directory, because overlayfs can make a directory in it without permissions.
   This task does not change the source code.
@@ -44,7 +44,7 @@ Thus, rebase on `main` before you merge.
     A second sandbox with `--tmp-overlay` sees the three changes, and the files on disk do not change.
     The check also passes when the project directory is in the home directory.
     "Setup command" in `docs/design.md` gives the options and the limits that you found.
-- [ ] 3. Credentials check.
+- [x] 3. Credentials check.
   `encr ci --hardened` stops with an error if the `config` file of the git directory contains `extraheader`, `git-credentials-` or `$RUNNER_TEMP`.
   The error tells the user to set `persist-credentials: false` in `actions/checkout`.
   See "Guards" in `docs/design.md`.

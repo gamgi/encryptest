@@ -508,6 +508,23 @@ Encryptest does these steps:
    It also deletes the directory after Ctrl-C, SIGTERM and SIGHUP.
    After a SIGKILL, the directory stays, but it contains no plaintext.
 
+These are the options of bubblewrap for the home directory.
+The options for the project directory are the same, with different directories in the temporary directory:
+
+- The sandbox of the setup command uses `--overlay-src <home> --overlay <temp>/home <temp>/home-work <home>`.
+  Bubblewrap writes the changes to `<temp>/home`.
+- The sandbox of the test command uses `--overlay-src <home> --overlay-src <temp>/home --tmp-overlay <home>`.
+  The lowest layer is first.
+
+A test of these options with bubblewrap 0.13.1, Linux 7.0 and ext4 showed these results:
+
+- The test command sees the new files, the changed files and the deleted files of the setup command.
+  This is also true when the project directory is in the home directory.
+- The temporary directory must not be in the home directory or in the project directory.
+  If it is, bubblewrap stops with the error `Overlay directories may not overlap`.
+- Overlayfs makes the directory `<temp>/home-work/work` without permissions, and the setup command can make read-only directories.
+  Thus, encryptest must give itself the permissions of all the directories in the temporary directory before it deletes them.
+
 The project directory is the directory that contains `encryptest.toml`.
 The files that the setup command writes in other directories, for example in `/tmp`, are deleted when the setup command stops.
 The files on disk in the home directory and in the project directory do not change.
