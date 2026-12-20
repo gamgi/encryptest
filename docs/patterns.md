@@ -122,7 +122,8 @@ To add a `decrypt_*` case, add it and its key to the list in `tests/cli.rs`.
 
 `tests/run.rs`, `tests/ci.rs`, `tests/hardened.rs`, `tests/maintainers.rs` and `tests/crypt.rs` run the `encr` binary on a copy of a fixture project.
 `tests/run.rs` and `tests/ci.rs` run the Python tests with `uv run --no-project --with pytest pytest`.
-`tests/hardened.rs` uses only the Rust fixture project, because it has no dependencies, and the sandbox has no network access.
+`tests/hardened.rs` uses only the Rust fixture project, because it has no dependencies, and the test command has no network access by default.
+The test of `--setup "cargo fetch"` adds a dependency to a copy of this project, and downloads it.
 
 ### Tests on Linux
 

@@ -66,6 +66,19 @@ encr status
 Only `encr decrypt`, `encr run`, `encr keys sync` and the git diff driver (`encr textconv`) read your private key.
 Other commands never read your private keys.
 
+### Usage in CI
+
+Generate a key pair for the CI, and add it as a maintainer:
+```shell
+encr keygen -o ci.key  # prints the public key (age1...)
+encr maintainer add ci --key age1...
+encr keys sync
+```
+
+Store the contents of `ci.key` as a repository secret named `ENCRYPTEST_KEY`, then delete `ci.key`.
+
+To run the tests of pull requests from forks on GitHub, use a `pull_request_target` workflow with `encr ci --hardened`.
+See the [sample workflow](https://github.com/gamgi/encryptest-example/blob/main/.github/workflows/ci.yml), and the [rules for the CI job](docs/design.md#ci) that keep your key safe.
 
 ## Threat model
 

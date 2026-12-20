@@ -72,7 +72,7 @@ Thus, rebase on `main` before you merge.
     The log contains the output of the setup command.
     If the setup command fails, encryptest does not run the test command.
     After a normal exit and after SIGTERM during the setup command, the temporary directory does not exist, and `git status` shows no changes.
-- [ ] 6. CI usage in `README.md`.
+- [x] 6. CI usage in `README.md`.
   Use the text about the key setup in `cistash.txt`, but not its YAML block.
   Link to the [sample workflow](https://github.com/gamgi/encryptest-example/blob/main/.github/workflows/ci.yml) and to "CI" in `docs/design.md`.
   The sample workflow already uses `encr ci --hardened` with version 0.3.0.
