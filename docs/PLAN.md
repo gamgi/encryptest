@@ -253,50 +253,80 @@ Exit criteria:
 - On macOS, `encr ci --hardened` stops with an error.
 - With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened` runs the tests, and `encr ci --trusted` stops with an error.
 
-## Increment 8: Improved hardened mode
+## Increment 8: Dependencies and CI usage
 
-Goal: Hardened mode gives more protection, and projects with dependencies can use it.
+Goal: Projects with dependencies can use hardened mode, and `README.md` shows how to use it in CI.
+The release version is 0.4.0.
 
 Scope:
 
 - `--network allow` gives network access to the test command.
   The default is `--network none`.
+  The sandbox shares the network of the host.
+  `encr ci --hardened --network allow` stops with an error in the event `pull_request_target`.
+  See "Network" in `docs/design.md`.
 - `--setup <cmd>` runs a setup command before decryption, for example `cargo fetch`.
   The setup command has network access.
+  The test command sees the files that the setup command writes in the home directory and in the project directory.
   See "Setup command" in `docs/design.md`.
-- A limit on the data that the test counts can send to the log.
-- Landlock and seccomp in the sandbox.
-- A minimal root file system in the sandbox.
-  The sandbox does not show the `.git` directory of the project.
-- An error if `.git/config` contains the credentials of `actions/checkout`.
-- An allowlist of the environment variables of the test command.
+- `--setup` and `--network` stop with an error without `--hardened`.
+- An error if `.git/config` shows that `actions/checkout` saved its credentials.
+  See "Guards" in `docs/design.md`.
 - Encrypted Python tests without `pass` after the encrypted block.
   The string of the encrypted block is a valid body, and linters remove the `pass`, for example the ruff rule PIE790.
   `encr encrypt` does not add `pass`.
   The commands also read the encrypted tests with `pass` of version 0.3.0 and earlier.
   See "Styles" in `docs/design.md`.
-- In `README.md`, CI usage for hardened mode with a `pull_request_target` workflow and `--setup`.
-  The user gives the CI sample.
-  The sample uses `persist-credentials: false` in `actions/checkout`.
+- In `README.md`, CI usage for hardened mode with a `pull_request_target` workflow.
   The section in `README.md` is short.
   It has only the key setup, one sentence about `pull_request_target` with `encr ci --hardened`, and a link to the sample workflow and to "CI" in `docs/design.md`.
   It does not have a long text or a YAML block.
-  The complete sample workflow is in a file of the project that does not run in this repository.
   `README.md` does not show a CI sample for `--trusted`.
+- The sample workflow is [`ci.yml` in gamgi/encryptest-example](https://github.com/gamgi/encryptest-example/blob/main/.github/workflows/ci.yml).
+  This repository does not contain a copy of it.
+  After the release of 0.4.0, the sample workflow uses `--setup` to get a dependency of the sample project.
+  An agent writes the new workflow to `target/ci-sample.yml`, and the user copies it to the sample repository.
+- Release 0.4.0.
+  The user runs `cargo publish` manually, and adds the git tag `v0.4.0` manually.
 
 Exit criteria:
 
 - With `--setup "cargo fetch"`, `encr ci --hardened` runs the tests of a Rust project that has a dependency.
   The test command has no network access.
+- The setup command cannot read the plaintext or `ENCRYPTEST_KEY`.
+- After `encr ci --hardened --setup <cmd>`, `git status` shows no changes, and the temporary directory of the setup command does not exist.
 - The test command has network access only with `--network allow`.
-- A test shows the limit on the test counts.
-- If `.git/config` contains the credentials of `actions/checkout`, `encr ci --hardened` stops with an error.
+- With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened --network allow` stops with an error.
+- If `.git/config` shows the credentials of `actions/checkout`, `encr ci --hardened` stops with an error before it runs the setup command.
+  Tests show this for the token of v4, the token of v7 and the SSH key.
 - After `ruff check --fix --select PIE790`, `encr decrypt` decrypts the Python tests.
 - `encr decrypt` decrypts a Python test with `pass` from version 0.3.0.
-  After `encr decrypt` and then `encr encrypt` with no change to this test, the bytes of the file are the same as before.
-- `README.md` shows CI usage for hardened mode with a `pull_request_target` workflow.
-  The workflow obeys the rules in "CI" in `docs/design.md`.
-  This workflow works in a sample repository.
+  After `encr decrypt` and then `encr encrypt` with no change to this test, the ciphertext is the same as before, and only the `pass` line is removed.
+- `README.md` shows CI usage for hardened mode, and links to the sample workflow.
+- The sample workflow obeys the rules in "CI" in `docs/design.md`.
+  With version 0.4.0 and `--setup`, it passes for a pull request from a fork.
+
+## Increment 9: Stronger sandbox
+
+Goal: Malicious code under test can reach less of the computer, and can send less data to the log.
+
+Scope:
+
+- Landlock and seccomp in the sandbox.
+  With network access, the sandbox shares the abstract Unix sockets of the host.
+  Landlock can prevent a connection to these sockets on Linux 6.12 and later.
+- A minimal root file system in the sandbox.
+  The sandbox does not show the `.git` directory of the project.
+- An allowlist of the environment variables of the setup command and of the test command.
+- A limit on the data that the test counts can send to the log.
+
+Exit criteria:
+
+- The sandbox does not show the `.git` directory of the project and the files that are not in the minimal root file system.
+- Landlock and seccomp are active in the sandbox, and a test shows one operation that each of them prevents.
+- The setup command and the test command get only the environment variables in the allowlist.
+- A test shows the limit on the test counts.
+- The sample workflow of increment 8 works without changes to its options.
 
 ## Later
 

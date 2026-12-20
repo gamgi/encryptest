@@ -12,6 +12,8 @@ At this time, these limitations apply:
   Hardened mode always has no network access.
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
+- `encr ci --hardened` does not look for the credentials of `actions/checkout`.
+- `encr encrypt` adds `pass` after the encrypted block of a Python test, and the commands do not find an encrypted Python test without `pass`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds the files in `test-files.include` and `test-files.extend-include`.
@@ -109,11 +111,16 @@ def test_example_encrypted():
     YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBq
     """
     # SPDX-SnippetEnd
-    pass
 ```
 
-The body of an encrypted test ends with `pass` or the equivalent in the language.
+The body of an encrypted test is valid code that does nothing.
 Thus, if you run an encrypted test without decryption, the test passes.
+
+In Python, the string of the encrypted block is a valid body.
+Thus, `encr encrypt` does not add `pass`.
+Version 0.3.0 and earlier versions added `pass` after the encrypted block, and the commands also read these tests.
+If you decrypt such a test and encrypt it again, `encr encrypt` does not write the `pass` line.
+If the test did not change, its ciphertext stays the same (see "Cache").
 
 A test that must panic, for example a Rust test with `#[should_panic]`, passes only if it panics.
 Thus, the body of this test ends with a panic, for example `panic!("test encrypted");`.
@@ -369,8 +376,11 @@ The mode flag sets the sandbox:
 - `--hardened` runs the tests in a sandbox (see "Sandbox").
   Use this mode for code that you do not trust.
   The default network access is `--network none`.
-  To give network access to the tests, use `--network allow`.
+  To give network access to the tests, use `--network allow` (see "Network").
+  To get the dependencies of the tests, use `--setup <cmd>` (see "Setup command").
 - `--trusted` runs the tests without a sandbox.
+  Encryptest cannot prevent network access without a sandbox.
+  Thus, `--network` and `--setup` stop with an error if you do not give `--hardened`.
 
 The two commands accept the same mode options, and these options have the same function.
 `encr run` uses `--trusted` by default.
@@ -399,6 +409,7 @@ The sandbox has these properties:
   Thus, the test command cannot see the processes outside the sandbox, for example `encr` and the shell that started it.
 - With `--network none`, the sandbox has only a loopback interface.
   The network namespace also prevents a connection to an abstract Unix socket of the host.
+  With `--network allow`, the sandbox does not have its own network namespace (see "Network").
 - The root file system is read-only.
   Thus, the test command can use the tools and the package caches of the computer, for example `~/.cargo/registry`.
 - `/tmp`, `/run` and `/var/run` are empty file systems in memory (tmpfs).
@@ -459,22 +470,53 @@ Thus, plaintext can be in the swap space.
 
 The error tells you what to do, for example `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
 
+#### Network
+
+With `--network allow`, the test command has network access.
+Then malicious code under test can send the plaintext to the internet.
+Use this option only for code that you trust.
+
+A sandbox with network access shares the network of the host (`--share-net`).
+This applies to the test command with `--network allow`, and always to the setup command.
+Thus, the code in this sandbox can connect to these items:
+
+- The services on `localhost` of the host.
+- The local network of the host, and the metadata service of a cloud computer.
+- The abstract Unix sockets of the host.
+
+On many systems, `/etc/resolv.conf` is a link to a file in `/run`, and the sandbox has an empty `/run`.
+Thus, in a sandbox with network access, encryptest shows this one file as read-only.
+
 #### Setup command
 
 Without `--setup`, the test command can use only the dependencies that are on the computer.
 To get the dependencies, give a setup command, for example `--setup "cargo fetch"`.
 Encryptest gives the setup command to `sh -c`.
+You can give `--setup` only one time.
+To run more than one command, use `&&`.
 
 Encryptest does these steps:
 
 1. It runs the setup command in a sandbox with network access.
-   At this time, the sandbox contains no plaintext and no key.
-   The setup command writes its files in a temporary directory outside the project directory.
+   This sandbox has the same properties as the sandbox of the test command, but it contains no plaintext and no key.
+   Encryptest saves the changes to the home directory and to the project directory as overlay layers in a temporary directory on disk.
 2. When the setup command stops, all the processes of this sandbox stop.
 3. Encryptest decrypts the files in memory, and runs the test command in a new sandbox.
-   The test command sees the files of the setup command.
-   The network setting applies to the test command.
+   The overlays of this sandbox contain the saved layers as read-only layers.
+   Thus, the test command sees the files of the setup command at the same paths, for example in `~/.cargo`, `node_modules/` and `.venv/`.
+   Encryptest writes the decrypted files last, thus the setup command cannot replace them.
+   The network setting applies only to the test command.
 4. When the test command stops, encryptest deletes the temporary directory.
+   It also deletes the directory after Ctrl-C, SIGTERM and SIGHUP.
+   After a SIGKILL, the directory stays, but it contains no plaintext.
+
+The project directory is the directory that contains `encryptest.toml`.
+The files that the setup command writes in other directories, for example in `/tmp`, are deleted when the setup command stops.
+The files on disk in the home directory and in the project directory do not change.
+
+`encr run` and `encr ci` show all the output of the setup command, because its sandbox contains no plaintext.
+The code of a pull request can write incorrect lines to this output, for example `tests passed`.
+Thus, use only the summary after this output and the exit code of `encr ci`.
 
 If the setup command fails, encryptest does not decrypt the files, and it stops with an error.
 
@@ -523,6 +565,7 @@ Before you merge a pull request, run the tests on your computer.
 
 The security settings are the mode, the output mode, the network access and the sandbox backend.
 Encryptest reads the security settings only from options and environment variables.
+Only the output mode has an environment variable (`ENCRYPTEST_OUTPUT`).
 It does not read them from `encryptest.toml`, because a pull request can change that file.
 In `encryptest.toml`, the keys `mode`, `output`, `network` and `sandbox` are security settings, in each table except `[maintainers]`.
 If `encryptest.toml` contains a security setting, each command that reads `encryptest.toml` stops with an error.
@@ -538,6 +581,15 @@ Encryptest stops with an error in these conditions:
 - `encr ci --trusted` stops if the environment variable `GITHUB_EVENT_NAME` is `pull_request_target`.
   In this event, the code of the pull request can read the secrets.
   `encr ci --hardened` can run in this event.
+- `encr ci --hardened --network allow` also stops in the event `pull_request_target`.
+  In this event, the code of each pull request could send the plaintext to the internet.
+  To get the dependencies, use `--setup`.
+- `encr ci --hardened` stops if `actions/checkout` saved its credentials.
+  Encryptest does this check before it runs the setup command, because the setup command has network access.
+  It looks for one of these texts in the file `config` of the git directory:
+  - `extraheader`: the token is in this file (for example v4 of `actions/checkout`).
+  - `git-credentials-`: this file contains the path of a file with the token (for example v7).
+  - `$RUNNER_TEMP`: this file contains the path of an SSH key.
 - `--hardened` stops if the sandbox is not available (see "Sandbox").
 
 Encryptest cannot find the steps that ran before it in the CI job.
@@ -575,9 +627,10 @@ The CI job that has `ENCRYPTEST_KEY` must obey these rules:
   Thus, it does not obey all the rules in this list.
 
 - In `actions/checkout`, set `persist-credentials: false`.
-  Without this setting, `.git/config` contains a token, and the test command can read it.
-- To get the dependencies without `--setup`, use a different job without `ENCRYPTEST_KEY`.
-  This job downloads the dependencies, and the job of `encr ci` gets them as an artifact of the same workflow run.
+  Without this setting, a token is in `.git/config` or in a file in `$RUNNER_TEMP`, and the code under test can read it.
+- Do not put a secret other than `ENCRYPTEST_KEY` in this job.
+  The setup command and the test command can read the other environment variables and the files of the runner, and the setup command has network access.
+- To get the dependencies of the commit, use `--setup` (see "Setup command").
 - Optional: put the secret in an environment that only the main branch can use.
   Then a push to a different branch cannot read the secret.
   But pull requests cannot run the encrypted tests.
