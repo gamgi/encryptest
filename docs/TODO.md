@@ -52,7 +52,7 @@ Thus, rebase on `main` before you merge.
   - Depends on: nothing.
   - Check: Unit tests examine the `.git/config` text of the token of v4, the token of v7, the SSH key, and a checkout with `persist-credentials: false`.
     An end-to-end test shows that `encr ci --hardened` stops before it runs the test command.
-- [ ] 4. `--network none` and `--network allow` for `encr run` and `encr ci`.
+- [x] 4. `--network none` and `--network allow` for `encr run` and `encr ci`.
   With `allow`, the sandbox shares the network of the host, and DNS works also when `/etc/resolv.conf` is a link to a file in `/run`.
   Without `--hardened`, `--network` stops with an error.
   `encr ci --network allow` stops with an error in the event `pull_request_target`.

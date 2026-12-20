@@ -13,7 +13,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 
-use crate::paths;
+use crate::{cli::command::Network, paths};
 
 const MIN_VERSION: (u32, u32) = (0, 10);
 /// Bubblewrap stops with an error if it gets more arguments.
@@ -55,32 +55,13 @@ pub fn spawn(
     cmd: &[String],
     project_dir: &Path,
     files: &[(PathBuf, Vec<u8>)],
+    network: Network,
     stdout: Stdio,
     stderr: Stdio,
 ) -> Result<Child> {
     let project_dir = fs::canonicalize(project_dir)?;
     let home_dir = fs::canonicalize(env::home_dir().context("cannot find the home directory")?)?;
-    let mut args: Vec<OsString> = [
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--ro-bind",
-        "/",
-        "/",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-        "--tmpfs",
-        "/run",
-    ]
-    .map(OsString::from)
-    .into();
-    if !fs::symlink_metadata("/var/run")?.is_symlink() {
-        args.extend(["--tmpfs", "/var/run"].map(OsString::from));
-    }
+    let mut args = base_args(network)?;
     for dir in [&home_dir, &project_dir] {
         args.extend([
             "--overlay-src".into(),
@@ -144,6 +125,41 @@ pub fn spawn(
     command.spawn().context("cannot run bwrap")
 }
 
+/// Gives the options for the namespaces and the root file system.
+fn base_args(network: Network) -> Result<Vec<OsString>> {
+    let mut args: Vec<OsString> = [
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--ro-bind",
+        "/",
+        "/",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--tmpfs",
+        "/run",
+    ]
+    .map(OsString::from)
+    .into();
+    if !fs::symlink_metadata("/var/run")?.is_symlink() {
+        args.extend(["--tmpfs", "/var/run"].map(OsString::from));
+    }
+    if network == Network::Allow {
+        args.push("--share-net".into());
+        // The DNS configuration is often a link to a file in /run, and the tmpfs hides this file.
+        if let Ok(path) = fs::canonicalize("/etc/resolv.conf")
+            && path.starts_with("/run")
+        {
+            args.extend(["--ro-bind".into(), path.clone().into(), path.into()]);
+        }
+    }
+    Ok(args)
+}
+
 /// Sets the soft limit of open files to the hard limit, and gives the limit.
 fn raise_open_file_limit() -> io::Result<u64> {
     let mut limit = libc::rlimit {
@@ -184,7 +200,8 @@ mod tests {
         fs::create_dir_all(project_dir.join("tests")).unwrap();
         fs::write(project_dir.join("tests/a.txt"), "ciphertext").unwrap();
         let cmd = ["sh", "-c", script].map(String::from);
-        let child = spawn(&cmd, &project_dir, files, Stdio::piped(), Stdio::inherit()).unwrap();
+        let (stdout, stderr) = (Stdio::piped(), Stdio::inherit());
+        let child = spawn(&cmd, &project_dir, files, Network::None, stdout, stderr).unwrap();
         let Output { status, stdout, .. } = child.wait_with_output().unwrap();
         assert!(status.success());
         (project_dir, String::from_utf8(stdout).unwrap())

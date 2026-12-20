@@ -69,6 +69,9 @@ pub enum Command {
         trusted: bool,
 
         #[command(flatten)]
+        sandbox: SandboxOptions,
+
+        #[command(flatten)]
         identity: Identity,
 
         /// The test command
@@ -86,6 +89,9 @@ pub enum Command {
         /// Run without a sandbox
         #[arg(long, group = "mode")]
         trusted: bool,
+
+        #[command(flatten)]
+        sandbox: SandboxOptions,
 
         /// The summary
         #[arg(
@@ -188,6 +194,28 @@ pub enum Output {
     Aggregated,
     /// Only the result
     Result,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, ValueEnum)]
+pub enum Network {
+    /// No network access
+    None,
+    /// The network of the host: the test command can send the decrypted tests to the internet
+    Allow,
+}
+
+/// The options of hardened mode
+#[derive(Clone, Debug, Args)]
+pub struct SandboxOptions {
+    /// The network access of the test command, only with --hardened
+    #[arg(
+        long,
+        value_name = "access",
+        default_value = "none",
+        requires = "hardened",
+        conflicts_with = "trusted"
+    )]
+    pub network: Network,
 }
 
 /// The private personal key

@@ -19,7 +19,7 @@ use ignore::WalkBuilder;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::{
-    cli::command::Output,
+    cli::command::{Network, Output, SandboxOptions},
     config::{self, DataFiles, Files},
     crypt::{self, Changed},
     files::{self, Kind},
@@ -36,21 +36,25 @@ enum Mode {
     Trusted(Command),
     /// In memory, in a sandbox.
     #[cfg(target_os = "linux")]
-    Hardened(Vec<String>),
+    Hardened(Vec<String>, SandboxOptions),
 }
 
 /// Starts the test command with the given stdout and stderr.
 type Start<'a> = Box<dyn FnOnce(Stdio, Stdio) -> Result<Child> + 'a>;
 
 /// Decrypts the tests, runs the command, restores the files and gives the exit code.
-pub fn run(cmd: &[String], hardened: bool, identity_path: Option<&Path>) -> Result<i32> {
+/// Uses hardened mode if it gets the sandbox options.
+pub fn run(
+    cmd: &[String],
+    hardened: Option<SandboxOptions>,
+    identity_path: Option<&Path>,
+) -> Result<i32> {
     if is_ci(env::var("CI").ok().as_deref()) {
         bail!("CI is set: in CI, use encr ci");
     }
-    let mode = if hardened {
-        hardened_mode(cmd)?
-    } else {
-        Mode::Trusted(test_command(cmd))
+    let mode = match hardened {
+        Some(options) => hardened_mode(cmd, options)?,
+        None => Mode::Trusted(test_command(cmd)),
     };
     let identity_path = keys::identity_path(identity_path)?;
     let project_keys = crypt::project_keys(keys::unlocker(".".into(), identity_path));
@@ -60,17 +64,23 @@ pub fn run(cmd: &[String], hardened: bool, identity_path: Option<&Path>) -> Resu
 }
 
 /// Decrypts the tests with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
-pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
-    let mode = if hardened {
-        let mode = hardened_mode(cmd)?;
-        check_no_credentials(Path::new("."))?;
-        mode
-    } else if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
-        bail!(
+/// Uses hardened mode if it gets the sandbox options.
+pub fn ci(cmd: &[String], hardened: Option<SandboxOptions>, output: Output) -> Result<i32> {
+    let pull_request_target =
+        env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target");
+    let mode = match hardened {
+        Some(options) if pull_request_target && options.network == Network::Allow => bail!(
+            "--network allow is not safe in pull_request_target: the pull request can send the decrypted tests to the internet"
+        ),
+        Some(options) => {
+            let mode = hardened_mode(cmd, options)?;
+            check_no_credentials(Path::new("."))?;
+            mode
+        }
+        None if pull_request_target => bail!(
             "--trusted is not safe in pull_request_target: the pull request can read the secrets"
-        );
-    } else {
-        Mode::Trusted(ci_test_command(cmd))
+        ),
+        None => Mode::Trusted(ci_test_command(cmd)),
     };
     let key = env::var("ENCRYPTEST_KEY").map_err(|_| anyhow!("ENCRYPTEST_KEY is not set"))?;
     let identity = keys::parse_identity(&key).map_err(|e| anyhow!("ENCRYPTEST_KEY: {e}"))?;
@@ -110,13 +120,13 @@ pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
 }
 
 #[cfg(target_os = "linux")]
-fn hardened_mode(cmd: &[String]) -> Result<Mode> {
+fn hardened_mode(cmd: &[String], options: SandboxOptions) -> Result<Mode> {
     sandbox::check_available()?;
-    Ok(Mode::Hardened(cmd.to_vec()))
+    Ok(Mode::Hardened(cmd.to_vec(), options))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn hardened_mode(_: &[String]) -> Result<Mode> {
+fn hardened_mode(_: &[String], _: SandboxOptions) -> Result<Mode> {
     bail!(
         "hardened mode is available only on Linux: on this system, use --trusted, but only for trusted code"
     )
@@ -211,19 +221,23 @@ fn with_decrypted_tests<T>(
             },
         ),
         #[cfg(target_os = "linux")]
-        Mode::Hardened(cmd) => decrypt_in_memory(Path::new("."), &test_files, &data_files, decrypt)
-            .and_then(|decrypted| {
-                check_received()?;
-                let files = &decrypted.files;
-                let start =
-                    |stdout, stderr| sandbox::spawn(&cmd, Path::new("."), files, stdout, stderr);
-                f(
-                    decrypted.tests,
-                    decrypted.data_files,
-                    Box::new(start),
-                    &received,
-                )
-            }),
+        Mode::Hardened(cmd, options) => {
+            decrypt_in_memory(Path::new("."), &test_files, &data_files, decrypt).and_then(
+                |decrypted| {
+                    check_received()?;
+                    let files = &decrypted.files;
+                    let start = |stdout, stderr| {
+                        sandbox::spawn(&cmd, Path::new("."), files, options.network, stdout, stderr)
+                    };
+                    f(
+                        decrypted.tests,
+                        decrypted.data_files,
+                        Box::new(start),
+                        &received,
+                    )
+                },
+            )
+        }
     };
     for handler in handlers {
         signal_hook::low_level::unregister(handler);

@@ -48,20 +48,24 @@ fn main() -> Result<()> {
             Command::Status { check } => status::status(check),
             Command::Run {
                 hardened,
+                sandbox,
                 identity,
                 cmd,
                 ..
-            } => run::run(&cmd, hardened, identity.path.as_deref()).and_then(|code| match code {
-                0 => Ok(()),
-                code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
-                code => std::process::exit(code),
-            }),
+            } => run::run(&cmd, hardened.then_some(sandbox), identity.path.as_deref()).and_then(
+                |code| match code {
+                    0 => Ok(()),
+                    code if cli.repl => Err(anyhow!("the command stopped with exit code {code}")),
+                    code => std::process::exit(code),
+                },
+            ),
             Command::Ci {
                 hardened,
+                sandbox,
                 output,
                 cmd,
                 ..
-            } => run::ci(&cmd, hardened, output).and_then(|code| match code {
+            } => run::ci(&cmd, hardened.then_some(sandbox), output).and_then(|code| match code {
                 0 => Ok(()),
                 _ if cli.repl => Err(anyhow!("the tests did not pass")),
                 code => std::process::exit(code),

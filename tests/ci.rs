@@ -4,8 +4,8 @@ mod common;
 use std::{fs, path::Path};
 
 use common::{
-    PYTEST, PYTHON, RUST, ci, copy_fixture, encrypt_fixture, encrypted_fixture, exit_code_and_log,
-    fixture_dir, key, read_files,
+    PYTEST, PYTHON, RUST, ci, copy_fixture, encr, encrypt_fixture, encrypted_fixture,
+    exit_code_and_log, fixture_dir, key, read_files,
 };
 
 #[test]
@@ -127,6 +127,31 @@ fn trusted_in_pull_request_target_gives_an_error() {
     assert_eq!(code, Some(1));
     assert!(log.contains("pull_request_target"), "{log}");
     assert_eq!(read_files(&RUST, &dir), encrypted);
+}
+
+#[test]
+fn network_access_in_pull_request_target_gives_an_error() {
+    let (dir, _) = encrypted_fixture(&RUST, "ci-network");
+    let mut command = ci(&dir, &["--hardened", "--network", "allow", "--", "true"]);
+    let (code, log) = exit_code_and_log(command.env("GITHUB_EVENT_NAME", "pull_request_target"));
+    assert_eq!(code, Some(1));
+    assert!(log.contains("--network allow is not safe"), "{log}");
+}
+
+#[test]
+fn network_without_hardened_gives_an_error() {
+    let dir = Path::new(".");
+    let network = ["--network", "none", "--", "true"];
+    let conflict = "'--trusted' cannot be used with '--network <access>'";
+    for (command, error) in [
+        (&mut ci(dir, &["--trusted"]), conflict),
+        (encr(dir).args(["run", "--trusted"]), conflict),
+        (encr(dir).arg("run"), "not provided:\n  --hardened"),
+    ] {
+        let (code, log) = exit_code_and_log(command.args(network));
+        assert_eq!(code, Some(2));
+        assert!(log.contains(error), "{log}");
+    }
 }
 
 #[test]

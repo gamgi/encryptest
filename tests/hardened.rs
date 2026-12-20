@@ -253,6 +253,22 @@ fn test_command_cannot_connect_to_the_host() {
 }
 
 #[test]
+fn network_option_gives_network_access() {
+    let (dir, _) = encrypted_fixture(&RUST, "hardened-network");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let script = format!(
+        "if python3 -c \"import socket; socket.create_connection(('127.0.0.1', {port}), 2); socket.getaddrinfo('crates.io', 443)\"; \
+         then echo '1 passed in 0.01s'; else echo '1 failed in 0.01s'; fi"
+    );
+    for (network, code) in [("allow", 0), ("none", 1)] {
+        let mut command = ci(&dir, &["--hardened", "--network", network, "--"]);
+        let result = exit_code_and_log(command.args(["sh", "-c", &script]));
+        assert_eq!(result.0, Some(code), "{network}");
+    }
+}
+
+#[test]
 fn test_command_cannot_find_the_key() {
     let (dir, _) = encrypted_fixture(&RUST, "hardened-key");
     let script = format!(

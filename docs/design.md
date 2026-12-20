@@ -8,8 +8,7 @@ The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
-- `encr run` and `encr ci` have the mode options `--hardened` and `--trusted`, but not `--network`, `--setup` or a sandbox backend.
-  Hardened mode always has no network access.
+- `encr run` and `encr ci` do not have the option `--setup` or an option for the sandbox backend.
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
