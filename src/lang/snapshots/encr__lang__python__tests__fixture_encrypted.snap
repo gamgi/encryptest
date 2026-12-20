@@ -34,7 +34,7 @@ test_two_strings (plain, indent "    ")
         """encryptest 1e1""" """ZmFrZSBwYXlsb2Fk"""
         pass
 ---
-test_no_pass (plain, indent "    ")
+test_no_pass (encrypted, indent "    ")
 
         """encryptest 1e1
         ZmFrZSBwYXlsb2Fk

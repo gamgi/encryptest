@@ -13,7 +13,6 @@ At this time, these limitations apply:
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
 - `encr ci --hardened` does not look for the credentials of `actions/checkout`.
-- `encr encrypt` adds `pass` after the encrypted block of a Python test, and the commands do not find an encrypted Python test without `pass`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
 - Encryptest operates only on Unix, for example Linux and macOS.
 - Encryptest finds the files in `test-files.include` and `test-files.extend-include`.

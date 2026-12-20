@@ -25,7 +25,7 @@ The "Files" of a task give the source files and the tests.
 The tasks also change `docs/TODO.md`, and possibly `README.md` and "Limitations" in `docs/design.md`.
 Thus, rebase on `main` before you merge.
 
-- [ ] 1. Python tests without `pass`.
+- [x] 1. Python tests without `pass`.
   `encr encrypt` does not add `pass` after the encrypted block of a Python test.
   The commands read the encrypted tests with `pass` and without `pass`.
   See "Styles" in `docs/design.md`.

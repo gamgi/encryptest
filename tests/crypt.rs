@@ -1,11 +1,15 @@
 #[allow(dead_code)]
 mod common;
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use common::{
-    ALICE, Fixture, PYTHON, RUST, copy_fixture, encr, encr_ok, encrypt_fixture, git, key,
-    read_files, run_captured,
+    ALICE, Fixture, PYTHON, RUST, copy_fixture, encr, encr_ok, encrypt_fixture, encrypted_fixture,
+    fixture_dir, git, key, read_files, run_captured,
 };
 
 fn decrypt_and_encrypt_keep_the_bytes(fixture: &Fixture, name: &str) {
@@ -98,4 +102,52 @@ fn rust_tests_keep_their_bytes_after_decrypt_and_encrypt() {
 #[test]
 fn python_tests_keep_their_bytes_after_decrypt_and_encrypt() {
     decrypt_and_encrypt_keep_the_bytes(&PYTHON, "cache-python");
+}
+
+const PYTHON_TESTS: &str = "tests/test_calc.py";
+
+/// Makes an encrypted Python project with `pass` after each encrypted block, as version 0.3.0 wrote it.
+/// Gives the project directory and the encrypted tests without `pass`.
+fn python_project_with_pass(name: &str) -> (PathBuf, String) {
+    let (dir, _) = encrypted_fixture(&PYTHON, name);
+    let path = dir.join(PYTHON_TESTS);
+    let without_pass = fs::read_to_string(&path).unwrap();
+    let mut with_pass = String::new();
+    for line in without_pass.lines() {
+        with_pass += &format!("{line}\n");
+        if let Some(indent) = line.strip_suffix("\"\"\"") {
+            with_pass += &format!("{indent}pass\n");
+        }
+    }
+    assert!(with_pass.contains("pass\n") && !without_pass.contains("pass\n"));
+    fs::write(&path, with_pass).unwrap();
+    (dir, without_pass)
+}
+
+#[test]
+fn decrypts_python_tests_after_ruff_removes_pass() {
+    let (dir, without_pass) = python_project_with_pass("ruff-pass");
+    let (success, log) = run_captured(
+        Command::new("uv")
+            .current_dir(&dir)
+            .args(["run", "--no-project", "--with", "ruff", "ruff", "check"])
+            .args(["--isolated", "--fix", "--select", "PIE790", PYTHON_TESTS]),
+    );
+    assert!(success, "{log}");
+    let path = dir.join(PYTHON_TESTS);
+    assert_eq!(fs::read_to_string(&path).unwrap(), without_pass);
+    encr_ok(&dir, &["decrypt", "-i", &key("alice.key")]);
+    let original = fs::read(fixture_dir(&PYTHON).join(PYTHON_TESTS)).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn decrypt_and_encrypt_remove_only_pass() {
+    let (dir, without_pass) = python_project_with_pass("remove-pass");
+    let path = dir.join(PYTHON_TESTS);
+    encr_ok(&dir, &["decrypt", "-i", &key("alice.key")]);
+    let original = fs::read(fixture_dir(&PYTHON).join(PYTHON_TESTS)).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    encr_ok(&dir, &["encrypt"]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), without_pass);
 }

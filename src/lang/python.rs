@@ -26,12 +26,13 @@ pub fn render_body(test: &Test, envelope: &str) -> String {
     for line in envelope.lines() {
         body += &format!("{line}\n{inner}");
     }
-    body + "\"\"\"\n" + &inner + "pass"
+    body + "\"\"\""
 }
 
 pub fn extract_envelope(_test: &Test, body: &str) -> Option<String> {
     let (string, after) = body.trim().strip_prefix("\"\"\"")?.split_once("\"\"\"")?;
-    if after.trim() != "pass" {
+    // Version 0.3.0 and earlier versions added `pass`.
+    if !matches!(after.trim(), "" | "pass") {
         return None;
     }
     envelope(string)
@@ -201,7 +202,6 @@ mod tests {
                     """encryptest 1e3 - encrypted test
                     QUJD
                     """
-                    pass
             "#}
         );
     }
@@ -213,6 +213,11 @@ mod tests {
             let test = test(indent);
             let body = render_body(&test, envelope);
             assert_eq!(extract_envelope(&test, &body).as_deref(), Some(envelope));
+            let with_pass = format!("{body}\n{indent}    pass");
+            assert_eq!(
+                extract_envelope(&test, &with_pass).as_deref(),
+                Some(envelope)
+            );
         }
     }
 
@@ -222,7 +227,8 @@ mod tests {
         for test in find_tests(source).unwrap() {
             let body = &source[test.body.clone()];
             if let Some(envelope) = extract_envelope(&test, body) {
-                assert_eq!(render_body(&test, &envelope), body);
+                let without_pass = body.trim_end_matches("pass").trim_end();
+                assert_eq!(render_body(&test, &envelope), without_pass);
             }
         }
     }
