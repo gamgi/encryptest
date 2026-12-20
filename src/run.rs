@@ -221,28 +221,57 @@ fn with_decrypted_tests<T>(
             },
         ),
         #[cfg(target_os = "linux")]
-        Mode::Hardened(cmd, options) => {
-            decrypt_in_memory(Path::new("."), &test_files, &data_files, decrypt).and_then(
-                |decrypted| {
-                    check_received()?;
-                    let files = &decrypted.files;
-                    let start = |stdout, stderr| {
-                        sandbox::spawn(&cmd, Path::new("."), files, options.network, stdout, stderr)
-                    };
-                    f(
-                        decrypted.tests,
-                        decrypted.data_files,
-                        Box::new(start),
-                        &received,
-                    )
-                },
+        Mode::Hardened(cmd, options) => (|| {
+            let project_dir = Path::new(".");
+            let setup = match &options.setup {
+                Some(command) => Some(run_setup(command, project_dir, &received)?),
+                None => None,
+            };
+            check_received()?;
+            let decrypted = decrypt_in_memory(project_dir, &test_files, &data_files, decrypt)?;
+            check_received()?;
+            let files = &decrypted.files;
+            let start = |stdout, stderr| {
+                sandbox::spawn(
+                    &cmd,
+                    project_dir,
+                    files,
+                    options.network,
+                    setup.as_ref(),
+                    stdout,
+                    stderr,
+                )
+            };
+            f(
+                decrypted.tests,
+                decrypted.data_files,
+                Box::new(start),
+                &received,
             )
-        }
+        })(),
     };
     for handler in handlers {
         signal_hook::low_level::unregister(handler);
     }
     result
+}
+
+/// Runs the setup command in a sandbox without plaintext, and gives the files that it wrote.
+#[cfg(target_os = "linux")]
+fn run_setup(
+    command: &str,
+    project_dir: &Path,
+    received: &AtomicUsize,
+) -> Result<sandbox::SetupLayers> {
+    let layers = sandbox::SetupLayers::new(project_dir)?;
+    let exit_code = wait(
+        &mut sandbox::spawn_setup(command, project_dir, &layers)?,
+        received,
+    )?;
+    if exit_code != 0 {
+        bail!("the setup command stopped with exit code {exit_code}: the tests did not run");
+    }
+    Ok(layers)
 }
 
 /// Waits for the child, sends it the first SIGTERM or SIGHUP that encr receives, and gives its exit code.

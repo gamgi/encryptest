@@ -268,6 +268,153 @@ fn network_option_gives_network_access() {
     }
 }
 
+/// Gives an empty directory for `TMPDIR`, outside the home directory and the project directory.
+fn setup_temp_dir(name: &str) -> PathBuf {
+    let dir = Path::new("/var/tmp").join(format!("encryptest-{}-{name}", std::process::id()));
+    fs::remove_dir_all(&dir).ok();
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Runs `encr ci --hardened` with the setup command and the test command, and checks that the temporary directory is empty after it.
+fn ci_with_setup(dir: &Path, name: &str, setup: &str, test: &str) -> (Option<i32>, String) {
+    let tmp = setup_temp_dir(name);
+    let mut command = ci(dir, &["--hardened", "--setup", setup, "--"]);
+    let result = exit_code_and_log(command.args(["sh", "-c", test]).env("TMPDIR", &tmp));
+    // This deletes only an empty directory.
+    fs::remove_dir(&tmp).unwrap();
+    result
+}
+
+#[test]
+fn setup_command_gets_the_dependencies() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-cargo");
+    let manifest = dir.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap() + "\n[dependencies]\nitoa = \"1\"\n";
+    fs::write(&manifest, text).unwrap();
+    commit_all(&dir);
+    let cargo_home = dir.join("cargo-home");
+    fs::create_dir(&cargo_home).unwrap();
+    for (setup, expected) in [
+        (None, "unknown result\n"),
+        (Some("cargo fetch"), "tests passed: 0 failed, 9 passed\n"),
+    ] {
+        let mut command = ci(&dir, &["--hardened"]);
+        if let Some(setup) = setup {
+            command.args(["--setup", setup]);
+        }
+        command.args(["--", "cargo", "test"]);
+        let (_, log) = exit_code_and_log(command.env("CARGO_HOME", &cargo_home));
+        assert!(log.ends_with(&format!("{DECRYPTED}{expected}")), "{log}");
+        assert_eq!(fs::read_dir(&cargo_home).unwrap().count(), 0);
+        assert_no_changes(&dir);
+    }
+}
+
+#[test]
+fn test_command_sees_the_files_of_the_setup_command() {
+    let (dir, encrypted) = encrypted_fixture(&RUST, "setup-files");
+    commit_all(&dir);
+    let home = dir.parent().unwrap();
+    let name = format!("encryptest-{}-setup-home", std::process::id());
+    let setup = format!(
+        "echo new > $HOME/{name} && echo new > new && rm Cargo.toml && echo changed > src/lib.rs && \
+         mkdir -p locked/a && chmod 500 locked && echo setup-output"
+    );
+    let test = format!(
+        "test -f $HOME/{name} && test -f new && test ! -e Cargo.toml && {} && echo '1 passed in 0.01s'",
+        compare_plaintext()
+    );
+    let tmp = setup_temp_dir("setup-files-tmp");
+    let mut command = ci(&dir, &["--hardened", "--setup", &setup, "--"]);
+    command.args(["sh", "-c", &test]);
+    let result = exit_code_and_log(command.env("HOME", home).env("TMPDIR", &tmp));
+    let log = format!("setup-output\n{DECRYPTED}tests passed: 0 failed, 1 passed\n");
+    assert_eq!(result, (Some(0), log));
+    fs::remove_dir(&tmp).unwrap();
+    assert!(!home.join(&name).exists());
+    assert_eq!(read_files(&RUST, &dir), encrypted);
+    assert_no_changes(&dir);
+}
+
+#[test]
+fn setup_command_cannot_find_the_plaintext_or_the_key() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-secrets");
+    let setup = format!(
+        "if grep -rqF '{PLAINTEXT}' . || env | grep -q ENCRYPTEST_ || \
+         cat /proc/*/environ 2>/dev/null | grep -a -q -e ENCRYPTEST_KEY -e AGE-SECRET-KEY; \
+         then echo found; else echo nothing; fi"
+    );
+    let (code, log) = ci_with_setup(&dir, "setup-secrets-tmp", &setup, ATTACK_FAILED);
+    assert_eq!(code, Some(0));
+    assert!(log.starts_with("nothing\n"), "{log}");
+}
+
+#[test]
+fn processes_of_the_setup_command_stop_before_decryption() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-background");
+    let duration = (200_000 + std::process::id()).to_string();
+    let setup = format!("sleep {duration} & exit 0");
+    let (code, _) = ci_with_setup(&dir, "setup-background-tmp", &setup, ATTACK_FAILED);
+    assert_eq!(code, Some(0));
+    assert!(processes_with_arg(&duration).is_empty());
+}
+
+#[test]
+fn failed_setup_command_stops_encr() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-failed");
+    let (code, log) = ci_with_setup(&dir, "setup-failed-tmp", "exit 3", ATTACK_FAILED);
+    assert_eq!(code, Some(1));
+    assert!(log.contains("exit code 3"), "{log}");
+    assert!(!log.contains("decrypted"), "{log}");
+}
+
+#[test]
+fn link_of_the_setup_command_cannot_write_the_plaintext_to_disk() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-link");
+    let leak = setup_temp_dir("setup-link-leak");
+    for link in ["src", "src/lib.rs"] {
+        let setup = format!("rm -r {link} && ln -s /oldroot{}/x {link}", leak.display());
+        let (code, log) = ci_with_setup(&dir, "setup-link-tmp", &setup, ATTACK_FAILED);
+        assert_eq!(code, Some(1));
+        assert!(log.contains("with a symbolic link"), "{log}");
+    }
+    fs::remove_dir(&leak).unwrap();
+}
+
+#[test]
+fn setup_command_needs_a_temporary_directory_outside_the_project() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-tmpdir");
+    let mut command = ci(&dir, &["--hardened", "--setup", "true", "--", "true"]);
+    let (code, log) = exit_code_and_log(command.env("TMPDIR", &dir));
+    assert_eq!(code, Some(1));
+    assert!(log.contains("set TMPDIR"), "{log}");
+}
+
+#[test]
+fn sigterm_during_the_setup_command_deletes_its_files() {
+    let (dir, _) = encrypted_fixture(&RUST, "setup-sigterm");
+    commit_all(&dir);
+    let tmp = setup_temp_dir("setup-sigterm-tmp");
+    let setup = "echo started; i=0; while :; do i=$((i+1)); mkdir d$i; done";
+    let mut child = encr(&dir)
+        .args(["run", "--hardened", "-i", &key("alice.key")])
+        .args(["--setup", setup, "--", "true"])
+        .env("TMPDIR", &tmp)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert_eq!(line, "started\n");
+    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+    assert!(!child.wait().unwrap().success());
+    fs::remove_dir(&tmp).unwrap();
+    assert_no_changes(&dir);
+}
+
 #[test]
 fn test_command_cannot_find_the_key() {
     let (dir, _) = encrypted_fixture(&RUST, "hardened-key");

@@ -8,7 +8,7 @@ The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
-- `encr run` and `encr ci` do not have the option `--setup` or an option for the sandbox backend.
+- `encr run` and `encr ci` do not have an option for the sandbox backend.
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
 - `encr ci` finds the result only in the output of `cargo test` and `pytest`.
@@ -521,6 +521,7 @@ A test of these options with bubblewrap 0.13.1, Linux 7.0 and ext4 showed these 
   This is also true when the project directory is in the home directory.
 - The temporary directory must not be in the home directory or in the project directory.
   If it is, bubblewrap stops with the error `Overlay directories may not overlap`.
+  Thus, encryptest stops with an error before it runs the setup command, and tells you to set `TMPDIR` to a different directory.
 - Overlayfs makes the directory `<temp>/home-work/work` without permissions, and the setup command can make read-only directories.
   Thus, encryptest must give itself the permissions of all the directories in the temporary directory before it deletes them.
 
@@ -533,6 +534,12 @@ The code of a pull request can write incorrect lines to this output, for example
 Thus, use only the summary after this output and the exit code of `encr ci`.
 
 If the setup command fails, encryptest does not decrypt the files, and it stops with an error.
+
+The setup command can replace a directory of the project with a symbolic link.
+If bubblewrap follows this link when it writes a decrypted file, the plaintext can go to the disk of the host.
+Bubblewrap 0.13.1 does not follow such a link out of the sandbox, but the tests did not examine older versions.
+Thus, encryptest stops with an error if the setup command made a symbolic link in the path of a decrypted file.
+The setup command is PID 1 of its sandbox (`--as-pid-1`), so that no process of the setup command can make a link after this check.
 
 ### Output
 

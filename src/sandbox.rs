@@ -1,14 +1,16 @@
 use std::{
     env,
-    ffi::OsString,
+    ffi::{CString, OsString},
     fs::{self, File},
     io::{self, Seek, Write},
     os::{
         fd::{AsRawFd, FromRawFd},
-        unix::process::CommandExt,
+        unix::{ffi::OsStringExt, fs::PermissionsExt, process::CommandExt},
     },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    thread,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -56,19 +58,21 @@ pub fn spawn(
     project_dir: &Path,
     files: &[(PathBuf, Vec<u8>)],
     network: Network,
+    setup: Option<&SetupLayers>,
     stdout: Stdio,
     stderr: Stdio,
 ) -> Result<Child> {
-    let project_dir = fs::canonicalize(project_dir)?;
-    let home_dir = fs::canonicalize(env::home_dir().context("cannot find the home directory")?)?;
+    let (home_dir, project_dir) = overlay_dirs(project_dir)?;
+    if let Some(setup) = setup {
+        setup.check_links(&home_dir, &project_dir, files)?;
+    }
     let mut args = base_args(network)?;
-    for dir in [&home_dir, &project_dir] {
-        args.extend([
-            "--overlay-src".into(),
-            dir.into(),
-            "--tmp-overlay".into(),
-            dir.into(),
-        ]);
+    for (layer, dir) in [(HOME_LAYER, &home_dir), (PROJECT_LAYER, &project_dir)] {
+        args.extend(["--overlay-src".into(), dir.into()]);
+        if let Some(setup) = setup {
+            args.extend(["--overlay-src".into(), setup.temp_dir.join(layer).into()]);
+        }
+        args.extend(["--tmp-overlay".into(), dir.into()]);
     }
     let mut command_args: Vec<OsString> =
         vec!["--chdir".into(), project_dir.clone().into(), "--".into()];
@@ -103,13 +107,8 @@ pub fn spawn(
     }
     args.extend(command_args);
 
-    let mut command = Command::new("bwrap");
-    command.args(args).stdout(stdout).stderr(stderr);
-    for (name, _) in env::vars_os() {
-        if name.to_string_lossy().starts_with(paths::ENV_PREFIX) {
-            command.env_remove(name);
-        }
-    }
+    let mut command = bwrap(args);
+    command.stdout(stdout).stderr(stderr);
     let fds: Vec<i32> = memfds.iter().map(|memfd| memfd.as_raw_fd()).collect();
     // The memfds have close-on-exec, so that no other child process gets them. Only bubblewrap gets them.
     unsafe {
@@ -123,6 +122,161 @@ pub fn spawn(
         });
     }
     command.spawn().context("cannot run bwrap")
+}
+
+/// Starts the setup command in a sandbox with network access, and saves the files that it writes in the layers.
+pub fn spawn_setup(command: &str, project_dir: &Path, layers: &SetupLayers) -> Result<Child> {
+    let (home_dir, project_dir) = overlay_dirs(project_dir)?;
+    let mut args = base_args(Network::Allow)?;
+    // As PID 1, so that bubblewrap waits until all the processes of the sandbox stop.
+    args.push("--as-pid-1".into());
+    for (layer, dir) in [(HOME_LAYER, &home_dir), (PROJECT_LAYER, &project_dir)] {
+        args.extend([
+            "--overlay-src".into(),
+            dir.into(),
+            "--overlay".into(),
+            layers.temp_dir.join(layer).into(),
+            layers.work_dir(layer).into(),
+            dir.into(),
+        ]);
+    }
+    args.extend(["--chdir".into(), project_dir.into()]);
+    args.extend(["--", "sh", "-c", command].map(OsString::from));
+    bwrap(args)
+        .stdin(Stdio::null())
+        .spawn()
+        .context("cannot run bwrap")
+}
+
+const HOME_LAYER: &str = "home";
+const PROJECT_LAYER: &str = "project";
+
+/// The changes of the setup command to the home directory and to the project directory, in a temporary directory.
+pub struct SetupLayers {
+    temp_dir: PathBuf,
+}
+
+impl SetupLayers {
+    pub fn new(project_dir: &Path) -> Result<SetupLayers> {
+        let (home_dir, project_dir) = overlay_dirs(project_dir)?;
+        let parent = fs::canonicalize(env::temp_dir())?;
+        if parent.starts_with(&home_dir) || parent.starts_with(&project_dir) {
+            bail!(
+                "--setup cannot use the temporary directory {}, because it is in the home directory or in the project directory: set TMPDIR to a different directory",
+                parent.display()
+            );
+        }
+        let layers = SetupLayers {
+            temp_dir: make_temp_dir(&parent)
+                .with_context(|| format!("cannot create a directory in {}", parent.display()))?,
+        };
+        for layer in [HOME_LAYER, PROJECT_LAYER] {
+            fs::create_dir(layers.temp_dir.join(layer))?;
+            fs::create_dir(layers.work_dir(layer))?;
+        }
+        Ok(layers)
+    }
+
+    fn work_dir(&self, layer: &str) -> PathBuf {
+        self.temp_dir.join(format!("{layer}-work"))
+    }
+
+    /// Stops with an error if the setup command made a link in the path of a decrypted file.
+    /// Bubblewrap could follow the link, and write the plaintext to the disk.
+    fn check_links(
+        &self,
+        home_dir: &Path,
+        project_dir: &Path,
+        files: &[(PathBuf, Vec<u8>)],
+    ) -> Result<()> {
+        if let Ok(path) = project_dir.strip_prefix(home_dir) {
+            check_no_link(&self.temp_dir.join(HOME_LAYER), path)?;
+        }
+        for (path, _) in files {
+            check_no_link(&self.temp_dir.join(PROJECT_LAYER), path)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for SetupLayers {
+    fn drop(&mut self) {
+        let mut result = delete_dir(&self.temp_dir);
+        // After a signal, the processes of the setup command can write files for a short time.
+        for _ in 0..50 {
+            if result.is_ok() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+            result = delete_dir(&self.temp_dir);
+        }
+        if let Err(e) = result {
+            eprintln!("cannot delete {}: {e}", self.temp_dir.display());
+        }
+    }
+}
+
+fn check_no_link(layer: &Path, path: &Path) -> Result<()> {
+    let mut current = layer.to_path_buf();
+    for name in path {
+        current.push(name);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.is_symlink() => bail!(
+                "the setup command replaced a directory or a file in the path {} with a symbolic link",
+                path.display()
+            ),
+            // The setup command did not change this directory.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            result => result.with_context(|| format!("cannot read {}", current.display()))?,
+        };
+    }
+    Ok(())
+}
+
+/// Makes a directory with a random name that only the user can read.
+fn make_temp_dir(parent: &Path) -> io::Result<PathBuf> {
+    let template = parent.join(format!("{}-setup-XXXXXX", env!("CARGO_PKG_NAME")));
+    let mut template = CString::new(template.into_os_string().into_vec())?.into_bytes_with_nul();
+    if unsafe { libc::mkdtemp(template.as_mut_ptr().cast()) }.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    template.pop();
+    Ok(OsString::from_vec(template).into())
+}
+
+fn delete_dir(dir: &Path) -> io::Result<()> {
+    give_permissions(dir)?;
+    fs::remove_dir_all(dir)
+}
+
+/// Overlayfs and the setup command can make directories that the user cannot read or change.
+fn give_permissions(dir: &Path) -> io::Result<()> {
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            give_permissions(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Gives the absolute paths of the home directory and of the project directory.
+fn overlay_dirs(project_dir: &Path) -> Result<(PathBuf, PathBuf)> {
+    let home_dir = env::home_dir().context("cannot find the home directory")?;
+    Ok((fs::canonicalize(home_dir)?, fs::canonicalize(project_dir)?))
+}
+
+/// Gives the bubblewrap command without the environment variables of encryptest.
+fn bwrap(args: Vec<OsString>) -> Command {
+    let mut command = Command::new("bwrap");
+    command.args(args);
+    for (name, _) in env::vars_os() {
+        if name.to_string_lossy().starts_with(paths::ENV_PREFIX) {
+            command.env_remove(name);
+        }
+    }
+    command
 }
 
 /// Gives the options for the namespaces and the root file system.
@@ -201,7 +355,8 @@ mod tests {
         fs::write(project_dir.join("tests/a.txt"), "ciphertext").unwrap();
         let cmd = ["sh", "-c", script].map(String::from);
         let (stdout, stderr) = (Stdio::piped(), Stdio::inherit());
-        let child = spawn(&cmd, &project_dir, files, Network::None, stdout, stderr).unwrap();
+        let network = Network::None;
+        let child = spawn(&cmd, &project_dir, files, network, None, stdout, stderr).unwrap();
         let Output { status, stdout, .. } = child.wait_with_output().unwrap();
         assert!(status.success());
         (project_dir, String::from_utf8(stdout).unwrap())

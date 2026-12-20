@@ -139,18 +139,18 @@ fn network_access_in_pull_request_target_gives_an_error() {
 }
 
 #[test]
-fn network_without_hardened_gives_an_error() {
+fn sandbox_options_without_hardened_give_an_error() {
     let dir = Path::new(".");
-    let network = ["--network", "none", "--", "true"];
-    let conflict = "'--trusted' cannot be used with '--network <access>'";
-    for (command, error) in [
-        (&mut ci(dir, &["--trusted"]), conflict),
-        (encr(dir).args(["run", "--trusted"]), conflict),
-        (encr(dir).arg("run"), "not provided:\n  --hardened"),
-    ] {
-        let (code, log) = exit_code_and_log(command.args(network));
-        assert_eq!(code, Some(2));
-        assert!(log.contains(error), "{log}");
+    for option in [["--network", "none"], ["--setup", "true"]] {
+        for (command, error) in [
+            (&mut ci(dir, &["--trusted"]), "cannot be used with"),
+            (encr(dir).args(["run", "--trusted"]), "cannot be used with"),
+            (encr(dir).arg("run"), "not provided:\n  --hardened"),
+        ] {
+            let (code, log) = exit_code_and_log(command.args(option).args(["--", "true"]));
+            assert_eq!(code, Some(2));
+            assert!(log.contains(error) && log.contains(option[0]), "{log}");
+        }
     }
 }
 

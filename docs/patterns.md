@@ -15,8 +15,8 @@ src/
   files.rs        # Finds the test files and the data files in the given paths, with the [test-files] and [data-files] settings. Gives the kind of each file.
   paths.rs        # The paths that contain the name of the tool, the git directory and the run directory. Use these paths and do not write the name.
   status.rs       # encr status. Also shows the problems of the keyring.
-  run.rs          # encr run and encr ci. Trusted mode decrypts the tests and the data files on disk, runs the command and restores the files. Hardened mode decrypts them in memory and runs the command in the sandbox.
-  sandbox.rs      # Linux only. Checks that bubblewrap is available, and starts the test command in a bubblewrap sandbox with the decrypted files in memfds.
+  run.rs          # encr run and encr ci. Trusted mode decrypts the tests and the data files on disk, runs the command and restores the files. Hardened mode runs the setup command, decrypts the files in memory and runs the command in the sandbox.
+  sandbox.rs      # Linux only. Checks that bubblewrap is available, starts the setup command in a sandbox and keeps its files, and starts the test command in a sandbox with the decrypted files in memfds.
   summary.rs      # Finds the result and the test counts in the output of cargo test and pytest.
   sync.rs         # encr keys sync and encr keys rotate. Makes the keyring agree with [maintainers], and rotates the project key.
   cli/

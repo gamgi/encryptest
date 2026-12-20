@@ -118,7 +118,11 @@ Intended for running untrusted contributions locally and in a CI with public log
 In this mode, tests are run within a [bubblewrap](https://github.com/containers/bubblewrap) sandbox (see [Sandbox](docs/design.md#sandbox)).
 Tests are decrypted in-memory and process interruptions (SIGKILL) should not leave un-encrypted data.
 In `encr ci`, test output (stdout, stderr) is replaced the same way as in trusted mode.
-The sandbox has no network access, so the tests can only use dependencies that are already on the computer (eg. run `cargo fetch` first).
+The tests have no network access by default (`--network allow` enables it, but then malicious code can send your tests anywhere).
+To get dependencies, use `--setup`, which runs a command with network access before decryption (see [Setup command](docs/design.md#setup-command)):
+```shell
+encr run --hardened --setup "cargo fetch" -- cargo test
+```
 
 Hardened mode needs Linux and bubblewrap 0.10 or later.
 
@@ -193,6 +197,7 @@ Hardened mode:
 - [x] In-memory decryption
 - [x] Sandboxing
 - [x] Capability dropping (network)
+- [x] Setup command for dependencies (`--setup`)
 - [ ] User-defined backend (firecracker, docker, ...)
 
 Additional features:

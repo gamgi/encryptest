@@ -62,7 +62,7 @@ Thus, rebase on `main` before you merge.
   - Check: A test command connects to a TCP listener of the host with `--network allow`, and cannot connect with `--network none` and without the option.
     With `--network allow`, a test command finds the address of a host name on the internet.
     Tests show the two errors.
-- [ ] 5. `--setup <cmd>` for `encr run` and `encr ci`.
+- [x] 5. `--setup <cmd>` for `encr run` and `encr ci`.
   Do the steps in "Setup command" in `docs/design.md`.
   Without `--hardened`, `--setup` stops with an error.
   - Files: `src/cli/command.rs`, `src/main.rs`, `src/run.rs`, `src/sandbox.rs`, `tests/hardened.rs`, `tests/cli/`.

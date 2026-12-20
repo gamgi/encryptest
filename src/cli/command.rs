@@ -216,6 +216,16 @@ pub struct SandboxOptions {
         conflicts_with = "trusted"
     )]
     pub network: Network,
+
+    /// Run <cmd> before decryption with network access, for example "cargo fetch", only with --hardened
+    #[arg(
+        long,
+        value_name = "cmd",
+        requires = "hardened",
+        conflicts_with = "trusted"
+    )]
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code))]
+    pub setup: Option<String>,
 }
 
 /// The private personal key
