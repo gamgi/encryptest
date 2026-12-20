@@ -62,7 +62,9 @@ pub fn run(cmd: &[String], hardened: bool, identity_path: Option<&Path>) -> Resu
 /// Decrypts the tests with `ENCRYPTEST_KEY`, runs the command, restores the files, shows only a summary and gives the exit code.
 pub fn ci(cmd: &[String], hardened: bool, output: Output) -> Result<i32> {
     let mode = if hardened {
-        hardened_mode(cmd)?
+        let mode = hardened_mode(cmd)?;
+        check_no_credentials(Path::new("."))?;
+        mode
     } else if env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "pull_request_target") {
         bail!(
             "--trusted is not safe in pull_request_target: the pull request can read the secrets"
@@ -118,6 +120,32 @@ fn hardened_mode(_: &[String]) -> Result<Mode> {
     bail!(
         "hardened mode is available only on Linux: on this system, use --trusted, but only for trusted code"
     )
+}
+
+/// Stops with an error if `actions/checkout` saved its credentials, because the code under test can read them.
+fn check_no_credentials(project_dir: &Path) -> Result<()> {
+    let Some(repo) = paths::find_git_repo(project_dir)? else {
+        return Ok(());
+    };
+    let path = repo.git_dir.join("config");
+    let config = match fs::read(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        result => result.with_context(|| format!("cannot read {}", path.display()))?,
+    };
+    if has_credentials(&String::from_utf8_lossy(&config)) {
+        bail!(
+            "{} shows that actions/checkout saved its credentials, and the code under test can read them: set persist-credentials: false in actions/checkout",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+/// Finds the token of old versions, the path of the token file of new versions, and the path of the SSH key.
+fn has_credentials(git_config: &str) -> bool {
+    ["extraheader", "git-credentials-", "$RUNNER_TEMP"]
+        .iter()
+        .any(|text| git_config.contains(text))
 }
 
 fn is_ci(value: Option<&str>) -> bool {
@@ -456,6 +484,36 @@ mod tests {
             source.replace("secret", "plain"),
             count,
         )))
+    }
+
+    #[test]
+    fn finds_the_credentials_of_actions_checkout() {
+        let no_credentials =
+            "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://github.com/a/b\n";
+        let v4_token =
+            "[http \"https://github.com/\"]\n\textraheader = AUTHORIZATION: basic eDp5\n";
+        let v7_token = "[includeIf \"gitdir:/home/runner/work/b/b/.git\"]\n\tpath = /home/runner/work/_temp/git-credentials-1b2c.config\n";
+        let ssh_key = "[core]\n\tsshCommand = \"/usr/bin/ssh\" -i \"$RUNNER_TEMP/1b2c\"\n";
+        let dir = temp_project("credentials", &[]);
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        check_no_credentials(&dir).unwrap();
+        for (credentials, expected) in [
+            ("", true),
+            (v4_token, false),
+            (v7_token, false),
+            (ssh_key, false),
+        ] {
+            fs::write(
+                dir.join(".git/config"),
+                format!("{no_credentials}{credentials}"),
+            )
+            .unwrap();
+            assert_eq!(
+                check_no_credentials(&dir).is_ok(),
+                expected,
+                "{credentials}"
+            );
+        }
     }
 
     #[test]

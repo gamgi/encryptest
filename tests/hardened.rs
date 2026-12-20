@@ -130,6 +130,20 @@ fn cargo_test_shows_only_the_summary() {
 }
 
 #[test]
+fn credentials_of_actions_checkout_give_an_error() {
+    let (dir, _) = encrypted_fixture(&RUST, "hardened-credentials");
+    commit_all(&dir);
+    let header = "http.https://github.com/.extraheader";
+    git(&dir, &["config", header, "AUTHORIZATION: basic eDp5"]);
+    let script = "echo '1 passed in 0.01s'";
+    let mut command = ci(&dir, &["--hardened", "--", "sh", "-c", script]);
+    let (code, log) = exit_code_and_log(&mut command);
+    assert_eq!(code, Some(1));
+    assert!(log.contains("persist-credentials: false"), "{log}");
+    assert!(!log.contains("decrypted"), "{log}");
+}
+
+#[test]
 fn output_result_shows_only_the_result() {
     let (dir, _) = encrypted_fixture(&RUST, "hardened-result");
     let script = "echo '9 passed in 0.01s'";
