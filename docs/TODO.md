@@ -15,9 +15,10 @@ Remove the completed tasks when the increment is complete.
 | 4. `--network` | 3 | 1, 2, 6 |
 | 5. `--setup` | 2, 4 | 1, 6 |
 | 6. CI usage in `README.md` | - | 1, 2, 3, 4, 5 |
-| 7. Release 0.4.0 | 1, 3, 4, 5, 6 | - |
-| 8. Sample workflow | 7 | - |
-| 9. End checks | 8 | - |
+| 7. Hide the keys of encryptest | 5 | - |
+| 8. Release 0.3.1 | 1, 3, 4, 5, 6, 7 | - |
+| 9. Sample workflow | 8 | - |
+| 10. End checks | 9 | - |
 
 Tasks 3, 4 and 5 change `src/run.rs` and `tests/hardened.rs`.
 Thus, do them one after the other.
@@ -79,25 +80,35 @@ Thus, rebase on `main` before you merge.
   - Files: `README.md`.
   - Depends on: nothing.
   - Check: The section has only the items in the scope of increment 8 in `docs/PLAN.md`, and the links work.
-- [ ] 7. Release 0.4.0.
+- [ ] 7. Hide the keys of encryptest.
+  In the sandbox of the setup command and of the test command, `~/.ssh` and `~/.config/encryptest` are empty directories in memory.
+  The personal key file of `-i` or `ENCRYPTEST_IDENTITY` is empty, also if it is not in the home directory.
+  See "Sandbox" in `docs/design.md`.
+  - Files: `src/sandbox.rs`, `src/run.rs`, `tests/hardened.rs`.
+  - Depends on: task 5, because the two tasks change `src/sandbox.rs`.
+  - Check: An end-to-end test makes a home directory with `~/.ssh/id_ed25519`, `~/.config/encryptest/identity` and a personal key file outside the home directory.
+    The setup command and the test command of `encr run --hardened -i <file>` cannot read these three files.
+    The setup command can write a file in `~/.ssh`, and the test command does not see it.
+    The other files of the home directory stay visible.
+- [ ] 8. Release 0.3.1.
   Set the version, and write the entry in `CHANGELOG.md`.
   The entry tells the user that `encr encrypt` removes `pass` from the Python tests that it encrypts again.
-  The user publishes the crate and adds the tag `v0.4.0`.
+  The user publishes the crate and adds the tag `v0.3.1`.
   - Files: `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`.
-  - Depends on: tasks 1, 3, 4, 5 and 6.
+  - Depends on: tasks 1, 3, 4, 5, 6 and 7.
   - Check: The checks in `CONTRIBUTING.md` pass on macOS, in the Linux VM and in GitHub Actions.
-    After the user publishes, `cargo install encryptest --version 0.4.0 --locked` works.
-- [ ] 8. Sample workflow.
-  Write `target/ci-sample.yml` from the current sample workflow, with version 0.4.0 and `--setup`.
+    After the user publishes, `cargo install encryptest --version 0.3.1 --locked` works.
+- [ ] 9. Sample workflow.
+  Write `target/ci-sample.yml` from the current sample workflow, with version 0.3.1 and `--setup`.
   Tell the user which small dependency to add to the sample project.
   Do not commit the file.
   The user copies it to the sample repository.
   - Files: no files in this repository.
-  - Depends on: task 7, because the workflow installs `encr` from crates.io.
+  - Depends on: task 8, because the workflow installs `encr` from crates.io.
   - Check: The workflow obeys each rule in "CI" in `docs/design.md`.
     In the sample repository, it passes for a push and for a pull request from a fork, and the log contains no plaintext.
-- [ ] 9. End checks.
+- [ ] 10. End checks.
   Do the steps for a complete increment in `docs/PLAN.md`.
   - Files: `README.md`, `AGENTS.md`, `docs/`.
-  - Depends on: task 8.
+  - Depends on: task 9.
   - Check: All the exit criteria of increment 8 are true.

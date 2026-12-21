@@ -8,6 +8,7 @@ The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
+- The sandbox shows `~/.ssh`, `~/.config/encryptest` and the personal key file.
 - `encr run` and `encr ci` do not have an option for the sandbox backend.
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.
@@ -423,6 +424,13 @@ The sandbox has these properties:
 - The test command has a new session.
   Thus, it cannot send input to the terminal.
 - The environment of the test command does not contain the variables that start with `ENCRYPTEST_`.
+- The sandbox does not show the keys of encryptest.
+  `~/.ssh` and `~/.config/encryptest` are empty directories in memory, and the personal key file of `-i` or `ENCRYPTEST_IDENTITY` is empty.
+  A personal key can decrypt all the tests, and the setup command has network access.
+- The sandbox shows the other files of the home directory, because the tools of many languages are in the home directory, for example `~/.cargo` and `~/.rustup`.
+  Encryptest does not know the languages of the project, thus it does not hide other directories.
+  Thus, the setup command can read the other secrets in the home directory, for example the tokens of other tools, and send them to the internet.
+  Use `--setup` and `--network allow` only on a computer that does not keep such secrets, for example a CI runner or a VM.
 - When `encr` stops, also on SIGKILL, all the processes of the sandbox stop (`--die-with-parent`).
 
 In hardened mode, encryptest does not change the files on disk.

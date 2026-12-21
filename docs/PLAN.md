@@ -256,7 +256,8 @@ Exit criteria:
 ## Increment 8: Dependencies and CI usage
 
 Goal: Projects with dependencies can use hardened mode, and `README.md` shows how to use it in CI.
-The release version is 0.4.0.
+The release version is 0.3.1.
+Before version 1.0, a release with new functions can have a patch version.
 
 Scope:
 
@@ -272,6 +273,11 @@ Scope:
 - `--setup` and `--network` stop with an error without `--hardened`.
 - An error if `.git/config` shows that `actions/checkout` saved its credentials.
   See "Guards" in `docs/design.md`.
+- The sandbox does not show the keys of encryptest: `~/.ssh`, `~/.config/encryptest` and the personal key file of `-i` or `ENCRYPTEST_IDENTITY`.
+  This applies to the setup command and to the test command.
+  The setup command has network access, and a personal key can decrypt all the tests.
+  Encryptest does not know the languages of the project, thus it does not hide or show other directories of the home directory.
+  See "Sandbox" in `docs/design.md`.
 - Encrypted Python tests without `pass` after the encrypted block.
   The string of the encrypted block is a valid body, and linters remove the `pass`, for example the ruff rule PIE790.
   `encr encrypt` does not add `pass`.
@@ -284,10 +290,10 @@ Scope:
   `README.md` does not show a CI sample for `--trusted`.
 - The sample workflow is [`ci.yml` in gamgi/encryptest-example](https://github.com/gamgi/encryptest-example/blob/main/.github/workflows/ci.yml).
   This repository does not contain a copy of it.
-  After the release of 0.4.0, the sample workflow uses `--setup` to get a dependency of the sample project.
+  After the release of 0.3.1, the sample workflow uses `--setup` to get a dependency of the sample project.
   An agent writes the new workflow to `target/ci-sample.yml`, and the user copies it to the sample repository.
-- Release 0.4.0.
-  The user runs `cargo publish` manually, and adds the git tag `v0.4.0` manually.
+- Release 0.3.1.
+  The user runs `cargo publish` manually, and adds the git tag `v0.3.1` manually.
 
 Exit criteria:
 
@@ -296,6 +302,7 @@ Exit criteria:
 - The setup command cannot read the plaintext or `ENCRYPTEST_KEY`.
 - After `encr ci --hardened --setup <cmd>`, `git status` shows no changes, and the temporary directory of the setup command does not exist.
 - The test command has network access only with `--network allow`.
+- The setup command and the test command cannot read `~/.ssh`, `~/.config/encryptest` and the personal key file of `-i` or `ENCRYPTEST_IDENTITY`.
 - With `GITHUB_EVENT_NAME=pull_request_target`, `encr ci --hardened --network allow` stops with an error.
 - If `.git/config` shows the credentials of `actions/checkout`, `encr ci --hardened` stops with an error before it runs the setup command.
   Tests show this for the token of v4, the token of v7 and the SSH key.
@@ -304,7 +311,7 @@ Exit criteria:
   After `encr decrypt` and then `encr encrypt` with no change to this test, the ciphertext is the same as before, and only the `pass` line is removed.
 - `README.md` shows CI usage for hardened mode, and links to the sample workflow.
 - The sample workflow obeys the rules in "CI" in `docs/design.md`.
-  With version 0.4.0 and `--setup`, it passes for a pull request from a fork.
+  With version 0.3.1 and `--setup`, it passes for a pull request from a fork.
 
 ## Increment 9: Stronger sandbox
 
@@ -317,6 +324,10 @@ Scope:
   Landlock can prevent a connection to these sockets on Linux 6.12 and later.
 - A minimal root file system in the sandbox.
   The sandbox does not show the `.git` directory of the project.
+- An option that shows only the given directories of the home directory, for example `--home-dir ~/.cargo`.
+  The user knows the tools of the project, thus encryptest does not have a list for each language.
+  Without this option, the sandbox shows the home directory without the keys of encryptest, as in increment 8.
+  `encryptest.toml` cannot contain this setting, because a pull request can change that file.
 - An allowlist of the environment variables of the setup command and of the test command.
 - A limit on the data that the test counts can send to the log.
 
@@ -324,6 +335,7 @@ Exit criteria:
 
 - The sandbox does not show the `.git` directory of the project and the files that are not in the minimal root file system.
 - Landlock and seccomp are active in the sandbox, and a test shows one operation that each of them prevents.
+- With the option for the home directory, the setup command and the test command see only the given directories of the home directory.
 - The setup command and the test command get only the environment variables in the allowlist.
 - A test shows the limit on the test counts.
 - The sample workflow of increment 8 works without changes to its options.
