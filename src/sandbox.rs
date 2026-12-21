@@ -55,27 +55,27 @@ fn check_version(output: &str) -> Result<()> {
 /// Call it from a thread that continues until the end of the run, because the sandbox stops when this thread stops.
 pub fn spawn(
     cmd: &[String],
-    project_dir: &Path,
+    dirs: &Dirs,
     files: &[(PathBuf, Vec<u8>)],
     network: Network,
     setup: Option<&SetupLayers>,
     stdout: Stdio,
     stderr: Stdio,
 ) -> Result<Child> {
-    let (home_dir, project_dir) = overlay_dirs(project_dir)?;
     if let Some(setup) = setup {
-        setup.check_links(&home_dir, &project_dir, files)?;
+        setup.check_links(dirs, files)?;
     }
     let mut args = base_args(network)?;
-    for (layer, dir) in [(HOME_LAYER, &home_dir), (PROJECT_LAYER, &project_dir)] {
+    for (layer, dir) in [(HOME_LAYER, &dirs.home), (PROJECT_LAYER, &dirs.project)] {
         args.extend(["--overlay-src".into(), dir.into()]);
         if let Some(setup) = setup {
             args.extend(["--overlay-src".into(), setup.temp_dir.join(layer).into()]);
         }
         args.extend(["--tmp-overlay".into(), dir.into()]);
     }
+    args.extend(dirs.hide_keys_args());
     let mut command_args: Vec<OsString> =
-        vec!["--chdir".into(), project_dir.clone().into(), "--".into()];
+        vec!["--chdir".into(), dirs.project.clone().into(), "--".into()];
     command_args.extend(cmd.iter().map(OsString::from));
 
     let max_files = MAX_ARGS.saturating_sub(1 + args.len() + command_args.len()) / 3;
@@ -102,7 +102,7 @@ pub fn spawn(
         args.extend([
             "--file".into(),
             memfd.as_raw_fd().to_string().into(),
-            project_dir.join(path).into(),
+            dirs.project.join(path).into(),
         ]);
     }
     args.extend(command_args);
@@ -125,12 +125,11 @@ pub fn spawn(
 }
 
 /// Starts the setup command in a sandbox with network access, and saves the files that it writes in the layers.
-pub fn spawn_setup(command: &str, project_dir: &Path, layers: &SetupLayers) -> Result<Child> {
-    let (home_dir, project_dir) = overlay_dirs(project_dir)?;
+pub fn spawn_setup(command: &str, dirs: &Dirs, layers: &SetupLayers) -> Result<Child> {
     let mut args = base_args(Network::Allow)?;
     // As PID 1, so that bubblewrap waits until all the processes of the sandbox stop.
     args.push("--as-pid-1".into());
-    for (layer, dir) in [(HOME_LAYER, &home_dir), (PROJECT_LAYER, &project_dir)] {
+    for (layer, dir) in [(HOME_LAYER, &dirs.home), (PROJECT_LAYER, &dirs.project)] {
         args.extend([
             "--overlay-src".into(),
             dir.into(),
@@ -140,7 +139,8 @@ pub fn spawn_setup(command: &str, project_dir: &Path, layers: &SetupLayers) -> R
             dir.into(),
         ]);
     }
-    args.extend(["--chdir".into(), project_dir.into()]);
+    args.extend(dirs.hide_keys_args());
+    args.extend(["--chdir".into(), dirs.project.clone().into()]);
     args.extend(["--", "sh", "-c", command].map(OsString::from));
     bwrap(args)
         .stdin(Stdio::null())
@@ -157,10 +157,9 @@ pub struct SetupLayers {
 }
 
 impl SetupLayers {
-    pub fn new(project_dir: &Path) -> Result<SetupLayers> {
-        let (home_dir, project_dir) = overlay_dirs(project_dir)?;
+    pub fn new(dirs: &Dirs) -> Result<SetupLayers> {
         let parent = fs::canonicalize(env::temp_dir())?;
-        if parent.starts_with(&home_dir) || parent.starts_with(&project_dir) {
+        if parent.starts_with(&dirs.home) || parent.starts_with(&dirs.project) {
             bail!(
                 "--setup cannot use the temporary directory {}, because it is in the home directory or in the project directory: set TMPDIR to a different directory",
                 parent.display()
@@ -183,13 +182,8 @@ impl SetupLayers {
 
     /// Stops with an error if the setup command made a link in the path of a decrypted file.
     /// Bubblewrap could follow the link, and write the plaintext to the disk.
-    fn check_links(
-        &self,
-        home_dir: &Path,
-        project_dir: &Path,
-        files: &[(PathBuf, Vec<u8>)],
-    ) -> Result<()> {
-        if let Ok(path) = project_dir.strip_prefix(home_dir) {
+    fn check_links(&self, dirs: &Dirs, files: &[(PathBuf, Vec<u8>)]) -> Result<()> {
+        if let Ok(path) = dirs.project.strip_prefix(&dirs.home) {
             check_no_link(&self.temp_dir.join(HOME_LAYER), path)?;
         }
         for (path, _) in files {
@@ -261,10 +255,51 @@ fn give_permissions(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Gives the absolute paths of the home directory and of the project directory.
-fn overlay_dirs(project_dir: &Path) -> Result<(PathBuf, PathBuf)> {
-    let home_dir = env::home_dir().context("cannot find the home directory")?;
-    Ok((fs::canonicalize(home_dir)?, fs::canonicalize(project_dir)?))
+/// The absolute paths of the directories that the sandboxes overlay, and of the keys that they hide.
+pub struct Dirs {
+    home: PathBuf,
+    project: PathBuf,
+    /// The personal key file, if it is not in a directory of keys.
+    key_file: Option<PathBuf>,
+}
+
+impl Dirs {
+    pub fn new(project_dir: &Path, key_file: Option<&Path>) -> Result<Dirs> {
+        let home = env::home_dir().context("cannot find the home directory")?;
+        let home = fs::canonicalize(home)?;
+        let key_file = match key_file {
+            Some(path) => Some(
+                fs::canonicalize(path)
+                    .with_context(|| format!("cannot read key file {}", path.display()))?,
+            ),
+            None => None,
+        };
+        let key_file =
+            key_file.filter(|file| !key_dirs(&home).iter().any(|dir| file.starts_with(dir)));
+        Ok(Dirs {
+            project: fs::canonicalize(project_dir)?,
+            home,
+            key_file,
+        })
+    }
+
+    /// Gives the options that show the directories of keys as empty directories in memory, and the key file as an empty file.
+    /// Give them after the overlays, so that they apply to the overlays.
+    fn hide_keys_args(&self) -> Vec<OsString> {
+        let mut args = Vec::new();
+        for dir in key_dirs(&self.home) {
+            args.extend(["--tmpfs".into(), dir.into()]);
+        }
+        if let Some(file) = &self.key_file {
+            args.extend(["--ro-bind".into(), "/dev/null".into(), file.into()]);
+        }
+        args
+    }
+}
+
+fn key_dirs(home_dir: &Path) -> [PathBuf; 2] {
+    let identity_dir = Path::new(paths::IDENTITY_FILE).parent().unwrap();
+    [home_dir.join(".ssh"), home_dir.join(identity_dir)]
 }
 
 /// Gives the bubblewrap command without the environment variables of encryptest.
@@ -355,8 +390,9 @@ mod tests {
         fs::write(project_dir.join("tests/a.txt"), "ciphertext").unwrap();
         let cmd = ["sh", "-c", script].map(String::from);
         let (stdout, stderr) = (Stdio::piped(), Stdio::inherit());
+        let dirs = Dirs::new(&project_dir, None).unwrap();
         let network = Network::None;
-        let child = spawn(&cmd, &project_dir, files, network, None, stdout, stderr).unwrap();
+        let child = spawn(&cmd, &dirs, files, network, None, stdout, stderr).unwrap();
         let Output { status, stdout, .. } = child.wait_with_output().unwrap();
         assert!(status.success());
         (project_dir, String::from_utf8(stdout).unwrap())

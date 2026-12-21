@@ -34,9 +34,9 @@ use crate::sandbox;
 enum Mode {
     /// On disk, without a sandbox.
     Trusted(Command),
-    /// In memory, in a sandbox.
+    /// In memory, in a sandbox that hides the personal key file.
     #[cfg(target_os = "linux")]
-    Hardened(Vec<String>, SandboxOptions),
+    Hardened(Vec<String>, SandboxOptions, Option<PathBuf>),
 }
 
 /// Starts the test command with the given stdout and stderr.
@@ -52,11 +52,11 @@ pub fn run(
     if is_ci(env::var("CI").ok().as_deref()) {
         bail!("CI is set: in CI, use encr ci");
     }
+    let identity_path = keys::identity_path(identity_path)?;
     let mode = match hardened {
-        Some(options) => hardened_mode(cmd, options)?,
+        Some(options) => hardened_mode(cmd, options, Some(identity_path.clone()))?,
         None => Mode::Trusted(test_command(cmd)),
     };
-    let identity_path = keys::identity_path(identity_path)?;
     let project_keys = crypt::project_keys(keys::unlocker(".".into(), identity_path));
     with_decrypted_tests(mode, project_keys, true, |_, _, start, received| {
         wait(&mut start(Stdio::inherit(), Stdio::inherit())?, received)
@@ -73,7 +73,7 @@ pub fn ci(cmd: &[String], hardened: Option<SandboxOptions>, output: Output) -> R
             "--network allow is not safe in pull_request_target: the pull request can send the decrypted tests to the internet"
         ),
         Some(options) => {
-            let mode = hardened_mode(cmd, options)?;
+            let mode = hardened_mode(cmd, options, None)?;
             check_no_credentials(Path::new("."))?;
             mode
         }
@@ -120,13 +120,17 @@ pub fn ci(cmd: &[String], hardened: Option<SandboxOptions>, output: Output) -> R
 }
 
 #[cfg(target_os = "linux")]
-fn hardened_mode(cmd: &[String], options: SandboxOptions) -> Result<Mode> {
+fn hardened_mode(
+    cmd: &[String],
+    options: SandboxOptions,
+    key_file: Option<PathBuf>,
+) -> Result<Mode> {
     sandbox::check_available()?;
-    Ok(Mode::Hardened(cmd.to_vec(), options))
+    Ok(Mode::Hardened(cmd.to_vec(), options, key_file))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn hardened_mode(_: &[String], _: SandboxOptions) -> Result<Mode> {
+fn hardened_mode(_: &[String], _: SandboxOptions, _: Option<PathBuf>) -> Result<Mode> {
     bail!(
         "hardened mode is available only on Linux: on this system, use --trusted, but only for trusted code"
     )
@@ -221,10 +225,11 @@ fn with_decrypted_tests<T>(
             },
         ),
         #[cfg(target_os = "linux")]
-        Mode::Hardened(cmd, options) => (|| {
+        Mode::Hardened(cmd, options, key_file) => (|| {
             let project_dir = Path::new(".");
+            let dirs = sandbox::Dirs::new(project_dir, key_file.as_deref())?;
             let setup = match &options.setup {
-                Some(command) => Some(run_setup(command, project_dir, &received)?),
+                Some(command) => Some(run_setup(command, &dirs, &received)?),
                 None => None,
             };
             check_received()?;
@@ -234,7 +239,7 @@ fn with_decrypted_tests<T>(
             let start = |stdout, stderr| {
                 sandbox::spawn(
                     &cmd,
-                    project_dir,
+                    &dirs,
                     files,
                     options.network,
                     setup.as_ref(),
@@ -260,14 +265,11 @@ fn with_decrypted_tests<T>(
 #[cfg(target_os = "linux")]
 fn run_setup(
     command: &str,
-    project_dir: &Path,
+    dirs: &sandbox::Dirs,
     received: &AtomicUsize,
 ) -> Result<sandbox::SetupLayers> {
-    let layers = sandbox::SetupLayers::new(project_dir)?;
-    let exit_code = wait(
-        &mut sandbox::spawn_setup(command, project_dir, &layers)?,
-        received,
-    )?;
+    let layers = sandbox::SetupLayers::new(dirs)?;
+    let exit_code = wait(&mut sandbox::spawn_setup(command, dirs, &layers)?, received)?;
     if exit_code != 0 {
         bail!("the setup command stopped with exit code {exit_code}: the tests did not run");
     }

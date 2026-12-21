@@ -8,7 +8,6 @@ The tool does not have all the functions in this file yet.
 At this time, these limitations apply:
 
 - Only the commands `encr init`, `encr encrypt`, `encr decrypt`, `encr status`, `encr run`, `encr ci`, `encr keygen`, `encr maintainer`, `encr keys sync`, `encr keys rotate` and `encr textconv` are available.
-- The sandbox shows `~/.ssh`, `~/.config/encryptest` and the personal key file.
 - `encr run` and `encr ci` do not have an option for the sandbox backend.
   The only sandbox is bubblewrap.
   `encr ci` stops with an error if you do not give `--hardened` or `--trusted`.

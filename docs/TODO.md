@@ -80,7 +80,7 @@ Thus, rebase on `main` before you merge.
   - Files: `README.md`.
   - Depends on: nothing.
   - Check: The section has only the items in the scope of increment 8 in `docs/PLAN.md`, and the links work.
-- [ ] 7. Hide the keys of encryptest.
+- [x] 7. Hide the keys of encryptest.
   In the sandbox of the setup command and of the test command, `~/.ssh` and `~/.config/encryptest` are empty directories in memory.
   The personal key file of `-i` or `ENCRYPTEST_IDENTITY` is empty, also if it is not in the home directory.
   See "Sandbox" in `docs/design.md`.

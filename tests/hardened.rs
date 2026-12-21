@@ -351,6 +351,32 @@ fn setup_command_cannot_find_the_plaintext_or_the_key() {
 }
 
 #[test]
+fn sandboxes_hide_the_keys_of_encryptest() {
+    let (dir, _) = encrypted_fixture(&RUST, "hide-keys");
+    let home = setup_temp_dir("hide-keys-home");
+    for file in [".ssh/id_ed25519", ".config/encryptest/identity", "visible"] {
+        fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        fs::write(home.join(file), "secret").unwrap();
+    }
+    let key_file = setup_temp_dir("hide-keys-file").join("alice.key");
+    fs::copy(key("alice.key"), &key_file).unwrap();
+    let check = format!(
+        "grep -q secret $HOME/visible && ! grep -rqs secret $HOME/.ssh $HOME/.config && \
+         ! grep -qs AGE-SECRET-KEY {}",
+        key_file.display()
+    );
+    let setup = format!("{check} && echo written > $HOME/.ssh/written");
+    let test = format!("{check} && test ! -e $HOME/.ssh/written && echo hidden");
+    let tmp = setup_temp_dir("hide-keys-tmp");
+    let mut command = encr(&dir);
+    command.args(["run", "--hardened", "-i"]).arg(&key_file);
+    command.args(["--setup", &setup, "--", "sh", "-c", &test]);
+    let (code, log) = exit_code_and_log(command.env("HOME", &home).env("TMPDIR", &tmp));
+    assert_eq!(code, Some(0), "{log}");
+    assert!(log.contains("hidden\n"), "{log}");
+}
+
+#[test]
 fn processes_of_the_setup_command_stop_before_decryption() {
     let (dir, _) = encrypted_fixture(&RUST, "setup-background");
     let duration = (200_000 + std::process::id()).to_string();
