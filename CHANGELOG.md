@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.1] - 2026-12-25
+
+### Added
+
+- `encr run --hardened` and `encr ci --hardened` accept `--setup <cmd>`.
+  The setup command runs before decryption, in a sandbox with network access, for example `--setup "cargo fetch"`.
+  The test command sees the files that the setup command writes in the home directory and in the project directory.
+- `encr run --hardened` and `encr ci --hardened` accept `--network none` and `--network allow`.
+  The default is `none`.
+  `encr ci --network allow` stops with an error in a `pull_request_target` workflow.
+- `encr ci --hardened` stops with an error if `actions/checkout` saved its credentials in `.git/config`.
+  Set `persist-credentials: false` in `actions/checkout`.
+
+### Changed
+
+- `encr encrypt` does not add `pass` after the encrypted block of a Python test.
+  When `encr encrypt` encrypts a Python test again, it removes the `pass` line.
+  The commands also read the encrypted tests with `pass` of version 0.3.0 and earlier.
+
+### Security
+
+- The sandbox does not show the keys of encryptest to the setup command and to the test command.
+  `~/.ssh` and `~/.config/encryptest` are empty directories, and the personal key file of `-i` or `ENCRYPTEST_IDENTITY` is empty.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
